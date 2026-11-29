@@ -1,8 +1,27 @@
 package com.ghost.cheatmenu.helper;
 
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.DispenserBlockEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtDouble;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Property;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.registry.Registry;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,11 +95,82 @@ public class StructureBuilder {
     private static void begin(String n) { QUEUE.clear(); label = n; total = 0; }
     private static void add(String c) { QUEUE.add(c); total++; }
 
+    // ============ 直写模式（单机内置服务端）：不走指令，直接 setBlockState ============
+    private static IntegratedServer integrated() {
+        return MinecraftClient.getInstance().getServer();   // 单机有内置服务端；联机为 null
+    }
+
+    private static ServerWorld overworld(IntegratedServer srv) {
+        return srv.getWorld(World.OVERWORLD);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BlockState parseState(String id) {
+        try {
+            String bid = id;
+            String props = null;
+            int br = id.indexOf('[');
+            if (br >= 0) {
+                bid = id.substring(0, br);
+                props = id.substring(br + 1, id.length() - 1);
+            }
+            Block block = Registry.BLOCK.get(new Identifier(bid));
+            BlockState st = block.getDefaultState();
+            if (props != null && !props.isEmpty()) {
+                for (String kv : props.split(",")) {
+                    int eq = kv.indexOf('=');
+                    if (eq <= 0) continue;
+                    Property prop = st.getBlock().getStateManager().getProperty(kv.substring(0, eq));
+                    if (prop == null) continue;
+                    java.util.Optional val = prop.parse(kv.substring(eq + 1));
+                    if (val.isPresent()) st = st.with(prop, (Comparable) val.get());
+                }
+            }
+            return st;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void writeDirect(IntegratedServer srv, int x, int y, int z, String b) {
+        srv.execute(() -> {
+            ServerWorld w = overworld(srv);
+            if (w == null) return;
+            BlockState st = parseState(b);
+            if (st == null) return;
+            BlockPos pos = new BlockPos(x, y, z);
+            w.setBlockState(pos, st);
+            if (b.startsWith("minecraft:dispenser")) {
+                BlockEntity be = w.getBlockEntity(pos);
+                if (be instanceof DispenserBlockEntity) {
+                    ((DispenserBlockEntity) be).setStack(4, new ItemStack(Items.WATER_BUCKET));
+                }
+            }
+        });
+    }
+
+    private static void fillDirect(IntegratedServer srv, int x1, int y1, int z1, int x2, int y2, int z2, String b) {
+        srv.execute(() -> {
+            ServerWorld w = overworld(srv);
+            if (w == null) return;
+            BlockState st = parseState(b);
+            if (st == null) return;
+            for (int xx = Math.min(x1, x2); xx <= Math.max(x1, x2); xx++)
+                for (int yy = Math.min(y1, y2); yy <= Math.max(y1, y2); yy++)
+                    for (int zz = Math.min(z1, z2); zz <= Math.max(z1, z2); zz++)
+                        w.setBlockState(new BlockPos(xx, yy, zz), st);
+        });
+    }
+
     private static void fill(int x1, int y1, int z1, int x2, int y2, int z2, String b) {
+        IntegratedServer srv = integrated();
+        if (srv != null) { fillDirect(srv, x1, y1, z1, x2, y2, z2, b); return; }
         add(String.format("/fill %d %d %d %d %d %d %s", x1, y1, z1, x2, y2, z2, b));
     }
     // 连续同方块合并：与队列末条同 y/z、x 连续 +1 且方块相同 → 改写为 fill
     private static void set(int x, int y, int z, String b) {
+        IntegratedServer srv = integrated();
+        if (srv != null) { writeDirect(srv, x, y, z, b); return; }
         if (!QUEUE.isEmpty()) {
             String last = QUEUE.get(QUEUE.size() - 1);
             // 匹配 /setblock X Y Z BLOCK（BLOCK 无空格）
@@ -117,6 +207,27 @@ public class StructureBuilder {
         add(String.format("/setblock %d %d %d %s", x, y, z, b));
     }
     private static void summon(String e, int x, int y, int z, String nbt) {
+        IntegratedServer srv = integrated();
+        if (srv != null) {
+            final String eid = e;
+            final String tag = nbt;
+            srv.execute(() -> {
+                ServerWorld w = overworld(srv);
+                if (w == null) return;
+                try {
+                    NbtCompound n = (tag == null || tag.isEmpty()) ? new NbtCompound() : StringNbtReader.parse(tag);
+                    n.putString("id", eid);
+                    NbtList pos = new NbtList();
+                    pos.add(NbtDouble.of(x + 0.5));
+                    pos.add(NbtDouble.of(y));
+                    pos.add(NbtDouble.of(z + 0.5));
+                    n.put("Pos", pos);
+                    Entity ent = EntityType.getEntityFromTag(n, w);
+                    if (ent != null) w.spawnEntity(ent);
+                } catch (Throwable ignored) {}
+            });
+            return;
+        }
         add(nbt == null || nbt.isEmpty()
                 ? String.format("/summon %s %d %d %d", e, x, y, z)
                 : String.format("/summon %s %d %d %d %s", e, x, y, z, nbt));
