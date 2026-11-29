@@ -455,188 +455,171 @@ public class StructureBuilder {
             else fill(bx + x1, y, z, bx + x2, y, z, b);
         }
     }
-    // ===== 业主存档精确复刻数据（X51,Y3,Z-20 为锚点，逐格来自 新的世界(4).zip）=====
-    //  刷铁机 v9 —— 八核水运式（修复版）
-    //  v8 三大问题 → 修复：
-    //   1. 村民塔在围墙外草地 → 傀儡刷在农场外，永远进不了水道
-    //      → 塔移入刷怪带内（边距14），紧贴僵尸坑（外向开窗），傀儡刷在台面即被水推
-    //   2. 平台四角无光照 → 夜间杂怪刷在台面上
-    //      → 四角各插 36 支火把
-    //   3. 围墙无门 → 玩家进不去
-    //      → 四边正中各开 1 格栅栏门（怪不开门）
-    //  另：生成前先清场（半径50村民/傀儡/僵尸）并拆除 v8 遗留的外围塔
     // =====================================================================
+    //  刷铁机 —— 业主单核版 1:1 复刻（逐格来自存档 region）
+    //  存档：新的世界 (8)  绝对坐标 X592-607 / Z240-255 / Y3-29
+    //  锚点：中央竖井中心 → 生成时以玩家前方 5 格为塔心
+    //  追加（业主指示）：
+    //    · Y21 平台两翼各铺草方块（铁傀儡只在草方块上生成，只铺一边=0.5核）
+    //    · 玻璃井顶部生成命名僵尸「恐吓木桩」（防消失）
+    //    · 平台草方块上生成 2 只铁傀儡
+    //  =====================================================================
+    // ===== 业主刷铁机（单核）逐格数据 =====
+    // 存档：新的世界 (8)  塔体 X592-607 / Z240-255 / Y3-29
+    // 锚点：中央竖井中心 X599,Y4,Z247（对应生成时的塔心）
+    // 结构：Y3陷阱箱 → Y4海晶灯地+漏斗 → Y5-7玻璃井(水/告示牌/熔岩)
+    //       → Y8-19 掉落井 → Y20海晶灯平台 → Y21水面+栅栏围墙+栅栏门
+    //       → Y25装饰伞 → Y26红床24(村民睡眠) → Y27-29顶
+    private static final String[] IRON_BLOCKS = {
+        "minecraft:birch_fence_gate[facing=east,in_wall=false,open=true,powered=false]",
+        "minecraft:birch_fence_gate[facing=north,in_wall=false,open=true,powered=false]",
+        "minecraft:birch_fence_gate[facing=south,in_wall=false,open=true,powered=false]",
+        "minecraft:birch_fence_gate[facing=west,in_wall=false,open=true,powered=false]",
+        "minecraft:birch_trapdoor[facing=east,half=bottom,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=east,half=top,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=north,half=top,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=south,half=bottom,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=south,half=top,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=west,half=bottom,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_trapdoor[facing=west,half=top,open=false,powered=false,waterlogged=false]",
+        "minecraft:birch_wall_sign[facing=east,waterlogged=false]",
+        "minecraft:birch_wall_sign[facing=north,waterlogged=false]",
+        "minecraft:birch_wall_sign[facing=south,waterlogged=false]",
+        "minecraft:birch_wall_sign[facing=west,waterlogged=false]",
+        "minecraft:glass",
+        "minecraft:hopper[enabled=true,facing=down]",
+        "minecraft:lava[level=0]",
+        "minecraft:nether_brick_fence[east=false,north=false,south=true,waterlogged=false,west=true]",
+        "minecraft:nether_brick_fence[east=false,north=true,south=false,waterlogged=false,west=true]",
+        "minecraft:nether_brick_fence[east=false,north=true,south=true,waterlogged=false,west=false]",
+        "minecraft:nether_brick_fence[east=true,north=false,south=false,waterlogged=false,west=true]",
+        "minecraft:nether_brick_fence[east=true,north=false,south=true,waterlogged=false,west=false]",
+        "minecraft:nether_brick_fence[east=true,north=true,south=false,waterlogged=false,west=false]",
+        "minecraft:quartz_slab[type=bottom,waterlogged=false]",
+        "minecraft:red_bed[facing=east,occupied=false,part=foot]",
+        "minecraft:red_bed[facing=east,occupied=false,part=head]",
+        "minecraft:red_bed[facing=north,occupied=false,part=foot]",
+        "minecraft:red_bed[facing=north,occupied=false,part=head]",
+        "minecraft:red_bed[facing=north,occupied=true,part=foot]",
+        "minecraft:red_bed[facing=north,occupied=true,part=head]",
+        "minecraft:red_bed[facing=south,occupied=false,part=foot]",
+        "minecraft:red_bed[facing=south,occupied=false,part=head]",
+        "minecraft:red_bed[facing=south,occupied=true,part=foot]",
+        "minecraft:red_bed[facing=south,occupied=true,part=head]",
+        "minecraft:red_bed[facing=west,occupied=false,part=foot]",
+        "minecraft:red_bed[facing=west,occupied=false,part=head]",
+        "minecraft:red_bed[facing=west,occupied=true,part=foot]",
+        "minecraft:red_bed[facing=west,occupied=true,part=head]",
+        "minecraft:sea_lantern",
+        "minecraft:stone_pressure_plate[powered=false]",
+        "minecraft:trapped_chest[facing=north,type=left,waterlogged=false]",
+        "minecraft:trapped_chest[facing=north,type=right,waterlogged=false]",
+        "minecraft:water[level=0]",
+        "minecraft:water[level=1]",
+        "minecraft:water[level=2]",
+        "minecraft:water[level=3]",
+        "minecraft:water[level=4]",
+        "minecraft:water[level=5]",
+        "minecraft:water[level=6]",
+    };
+    private static final int[] IRON_DATA = {
+        -1,2,2,2,42,-1,2,3,3,43,0,-7,-7,8,40,0,-6,-7,-7,40,0,-6,8,8,40,0,-5,-7,-7,40,0,-5,8,8,40,0,-4,-7,-7,40,0,-4,8,8,40,0,-3,-7,-7,40,
+        0,-3,8,8,40,0,-2,-7,-7,40,0,-2,-2,3,40,0,-2,8,8,40,0,-1,-7,-7,40,0,-1,-2,-2,40,0,-1,-1,2,16,0,-1,3,3,40,0,-1,8,8,40,0,0,-7,-7,40,
+        0,0,-2,-2,40,0,0,-1,2,16,0,0,3,3,40,0,0,8,8,40,0,1,-7,-7,40,0,1,-2,-2,40,0,1,-1,2,16,0,1,3,3,40,0,1,8,8,40,0,2,-7,-7,40,
+        0,2,-2,-2,40,0,2,-1,1,16,0,2,2,2,17,0,2,8,8,40,0,3,-7,-7,40,0,3,-2,3,40,0,3,8,8,40,0,4,-7,-7,40,0,4,8,8,40,0,5,-7,-7,40,
+        0,5,8,8,40,0,6,-7,-7,40,0,6,8,8,40,0,7,-7,-7,40,0,7,8,8,40,0,8,-7,8,40,1,-2,-2,3,16,1,-1,-2,-2,16,1,-1,-1,-1,44,1,-1,0,0,45,
+        1,-1,1,1,46,1,-1,2,2,47,1,-1,3,3,16,1,0,-2,-2,16,1,0,-1,-1,45,1,0,0,0,46,1,0,1,1,47,1,0,2,2,48,1,0,3,3,16,1,1,-2,-2,16,
+        1,1,-1,-1,46,1,1,0,0,47,1,1,1,1,48,1,1,2,2,49,1,1,3,3,40,1,2,-2,-2,16,1,2,-1,-1,47,1,2,0,0,48,1,2,1,1,49,1,2,2,2,50,
+        1,2,3,3,5,1,3,-2,3,16,2,-2,-2,3,16,2,-1,-2,-2,16,2,-1,-1,-1,12,2,-1,0,2,14,2,-1,3,3,16,2,0,-2,-2,16,2,0,-1,-1,12,2,0,2,2,15,
+        2,0,3,3,16,2,1,-2,-2,16,2,1,-1,-1,12,2,1,2,2,15,2,1,3,3,16,2,2,-2,-2,16,2,2,-1,2,13,2,3,-2,3,16,3,-2,-2,3,16,3,-1,-2,-2,16,
+        3,-1,-1,-1,18,3,-1,0,1,14,3,-1,2,2,18,3,-1,3,3,16,3,0,-2,-2,16,3,0,-1,-1,12,3,0,2,2,15,3,0,3,3,16,3,1,-2,-2,16,3,1,-1,-1,12,
+        3,1,2,2,15,3,1,3,3,16,3,2,-2,-2,16,3,2,-1,-1,18,3,2,0,1,13,3,2,2,2,18,3,2,3,3,16,3,3,-2,3,16,4,-2,-2,3,16,4,-1,-2,-2,16,
+        4,-1,3,3,16,4,0,-2,-2,16,4,0,3,3,16,4,1,-2,-2,16,4,1,3,3,16,4,2,-2,-2,16,4,2,3,3,16,4,3,-2,3,16,5,-2,-2,3,16,5,-1,-2,-2,16,
+        5,-1,3,3,16,5,0,-2,-2,16,5,0,3,3,16,5,1,-2,-2,16,5,1,3,3,16,5,2,-2,-2,16,5,2,3,3,16,5,3,-2,3,16,6,-2,-2,3,16,6,-1,-2,-2,16,
+        6,-1,3,3,16,6,0,-2,-2,16,6,0,3,3,16,6,1,-2,-2,16,6,1,3,3,16,6,2,-2,-2,16,6,2,3,3,16,6,3,-2,3,16,7,-2,-2,3,16,7,-1,-2,-2,16,
+        7,-1,3,3,16,7,0,-2,-2,16,7,0,3,3,16,7,1,-2,-2,16,7,1,3,3,16,7,2,-2,-2,16,7,2,3,3,16,7,3,-2,3,16,8,-2,-2,3,16,8,-1,-2,-2,16,
+        8,-1,3,3,16,8,0,-2,-2,16,8,0,3,3,16,8,1,-2,-2,16,8,1,3,3,16,8,2,-2,-2,16,8,2,3,3,16,8,3,-2,3,16,9,-2,-2,3,16,9,-1,-2,-2,16,
+        9,-1,3,3,16,9,0,-2,-2,16,9,0,3,3,16,9,1,-2,-2,16,9,1,3,3,16,9,2,-2,-2,16,9,2,3,3,16,9,3,-2,3,16,10,-2,-2,3,16,10,-1,-2,-2,16,
+        10,-1,3,3,16,10,0,-2,-2,16,10,0,3,3,16,10,1,-2,-2,16,10,1,3,3,16,10,2,-2,-2,16,10,2,3,3,16,10,3,-2,3,16,11,-2,-2,3,16,11,-1,-2,-2,16,
+        11,-1,3,3,16,11,0,-2,-2,16,11,0,3,3,16,11,1,-2,-2,16,11,1,3,3,16,11,2,-2,-2,16,11,2,3,3,16,11,3,-2,3,16,12,-2,-2,3,16,12,-1,-2,-2,16,
+        12,-1,3,3,16,12,0,-2,-2,16,12,0,3,3,16,12,1,-2,-2,16,12,1,3,3,16,12,2,-2,-2,16,12,2,3,3,16,12,3,-2,3,16,13,-2,-2,3,16,13,-1,-2,-2,16,
+        13,-1,3,3,16,13,0,-2,-2,16,13,0,3,3,16,13,1,-2,-2,16,13,1,3,3,16,13,2,-2,-2,16,13,2,3,3,16,13,3,-2,3,16,14,-2,-2,3,16,14,-1,-2,-2,16,
+        14,-1,3,3,16,14,0,-2,-2,16,14,0,3,3,16,14,1,-2,-2,16,14,1,3,3,16,14,2,-2,-2,16,14,2,3,3,16,14,3,-2,3,16,15,-2,-2,3,16,15,-1,-2,-2,16,
+        15,-1,3,3,16,15,0,-2,-2,16,15,0,3,3,16,15,1,-2,-2,16,15,1,3,3,16,15,2,-2,-2,16,15,2,3,3,16,15,3,-2,3,16,16,-5,-5,6,40,16,-4,-5,6,40,
+        16,-3,-5,6,40,16,-2,-5,6,40,16,-1,-5,-5,40,16,-1,-3,-2,40,16,-1,3,4,40,16,-1,6,6,40,16,0,-5,-2,40,16,0,3,6,40,16,1,-5,-2,40,16,1,3,6,40,
+        16,2,-5,-5,40,16,2,-3,-2,40,16,2,3,4,40,16,2,6,6,40,16,3,-5,6,40,16,4,-5,6,40,16,5,-5,6,40,16,6,-5,6,40,17,-6,-6,-6,23,17,-6,-5,6,22,
+        17,-6,7,7,19,17,-5,-6,-6,21,17,-5,-5,-3,44,17,-5,-2,-2,41,17,-5,-1,2,44,17,-5,3,3,41,17,-5,4,4,46,17,-5,5,5,45,17,-5,6,6,44,17,-5,7,7,21,
+        17,-4,-6,-6,21,17,-4,-5,-3,44,17,-4,-2,-2,41,17,-4,-1,2,44,17,-4,3,3,41,17,-4,4,4,47,17,-4,5,5,46,17,-4,6,6,45,17,-4,7,7,21,17,-3,-6,-6,21,
+        17,-3,-5,-3,45,17,-3,-2,-2,41,17,-3,-1,2,45,17,-3,3,3,41,17,-3,4,4,48,17,-3,5,5,47,17,-3,6,6,46,17,-3,7,7,21,17,-2,-6,-6,21,17,-2,-5,-2,41,
+        17,-2,-1,2,46,17,-2,3,6,41,17,-2,7,7,21,17,-1,-6,-6,21,17,-1,-5,-5,44,17,-1,-4,-4,45,17,-1,-3,-3,46,17,-1,-2,-2,47,17,-1,-1,-1,3,17,-1,0,1,1,
+        17,-1,2,2,0,17,-1,3,3,47,17,-1,4,4,46,17,-1,5,5,45,17,-1,6,6,44,17,-1,7,7,21,17,0,-6,-6,21,17,0,-5,-5,44,17,0,-4,-4,45,17,0,-3,-3,46,
+        17,0,-2,-2,47,17,0,-1,-1,3,17,0,2,2,0,17,0,3,3,47,17,0,4,4,46,17,0,5,5,45,17,0,6,6,44,17,0,7,7,21,17,1,-6,-6,21,17,1,-5,-5,44,
+        17,1,-4,-4,45,17,1,-3,-3,46,17,1,-2,-2,47,17,1,-1,-1,3,17,1,2,2,0,17,1,3,3,47,17,1,4,4,46,17,1,5,5,45,17,1,6,6,44,17,1,7,7,21,
+        17,2,-6,-6,21,17,2,-5,-5,44,17,2,-4,-4,45,17,2,-3,-3,46,17,2,-2,-2,47,17,2,-1,-1,3,17,2,0,1,2,17,2,2,2,0,17,2,3,3,47,17,2,4,4,46,
+        17,2,5,5,45,17,2,6,6,44,17,2,7,7,21,17,3,-6,-6,21,17,3,-5,-2,41,17,3,-1,2,47,17,3,3,6,41,17,3,7,7,21,17,4,-6,-6,21,17,4,-5,-5,46,
+        17,4,-4,-4,47,17,4,-3,-3,48,17,4,-2,-2,41,17,4,-1,2,46,17,4,3,3,41,17,4,4,4,48,17,4,5,5,47,17,4,6,6,46,17,4,7,7,21,17,5,-6,-6,21,
+        17,5,-5,-5,45,17,5,-4,-4,46,17,5,-3,-3,47,17,5,-2,-2,41,17,5,-1,2,45,17,5,3,3,41,17,5,4,4,47,17,5,5,5,46,17,5,6,6,45,17,5,7,7,21,
+        17,6,-6,-6,21,17,6,-5,-5,44,17,6,-4,-4,45,17,6,-3,-3,46,17,6,-2,-2,41,17,6,-1,2,44,17,6,3,3,41,17,6,4,4,46,17,6,5,5,45,17,6,6,6,44,
+        17,6,7,7,21,17,7,-6,-6,24,17,7,-5,6,22,17,7,7,7,20,21,-7,-5,6,25,21,-6,-6,-6,16,21,-6,-5,-5,25,21,-6,-4,-4,16,21,-6,5,5,16,21,-6,6,6,25,
+        21,-6,7,7,16,21,-5,-6,-4,16,21,-5,5,7,16,21,-4,-6,-5,16,21,-4,-4,-4,25,21,-4,5,5,25,21,-4,6,7,16,21,-3,-3,-3,25,21,-3,4,4,25,21,-2,-2,-2,25,
+        21,-2,3,3,25,21,-1,-1,-1,25,21,-1,0,1,16,21,-1,2,2,25,21,0,0,0,40,21,0,1,1,16,21,1,0,0,40,21,1,1,1,16,21,2,-1,-1,25,21,2,0,1,16,
+        21,2,2,2,25,21,3,-2,-2,25,21,3,3,3,25,21,4,-3,-3,25,21,4,4,4,25,21,5,-6,-5,16,21,5,-4,-4,25,21,5,5,5,25,21,5,6,7,16,21,6,-6,-4,16,
+        21,6,5,7,16,21,7,-6,-6,16,21,7,-5,-5,25,21,7,-4,-4,16,21,7,5,5,16,21,7,6,6,25,21,7,7,7,16,21,8,-5,6,25,22,-6,-6,-6,34,22,-6,-4,-4,34,
+        22,-6,5,5,32,22,-6,7,7,34,22,-5,-6,-6,35,22,-5,-4,-4,35,22,-5,5,5,33,22,-5,7,7,35,22,-4,-6,-6,26,22,-4,-5,-5,27,22,-4,6,6,39,22,-4,7,7,38,
+        22,-1,0,1,16,22,0,-1,-1,16,22,0,2,2,16,22,1,-1,-1,16,22,1,2,2,16,22,2,0,1,16,22,5,-6,-6,26,22,5,-5,-5,27,22,5,6,6,37,22,5,7,7,36,
+        22,6,-6,-6,31,22,6,-4,-4,29,22,6,5,5,29,22,6,7,7,29,22,7,-6,-6,30,22,7,-4,-4,28,22,7,5,5,28,22,7,7,7,28,23,-6,-6,-4,25,23,-6,5,7,25,
+        23,-5,-6,-6,8,23,-5,-4,-4,8,23,-5,5,5,8,23,-5,7,7,8,23,-4,-6,-6,4,23,-4,-5,-5,10,23,-4,6,6,4,23,-4,7,7,10,23,-1,0,1,7,23,0,-1,-1,11,
+        23,0,2,2,5,23,1,-1,-1,11,23,1,2,2,5,23,2,0,1,9,23,5,-6,-6,4,23,5,-5,-5,10,23,5,6,6,4,23,5,7,7,10,23,6,-6,-6,6,23,6,-4,-4,6,
+        23,6,5,5,6,23,6,7,7,6,23,7,-6,-4,25,23,7,5,7,25,24,-5,-5,-5,25,24,-5,6,6,25,24,-1,0,1,25,24,0,-1,-1,25,24,0,0,1,40,24,0,2,2,25,
+        24,1,-1,-1,25,24,1,0,1,40,24,1,2,2,25,24,2,0,1,25,24,6,-5,-5,25,24,6,6,6,25,25,0,0,1,25,25,1,0,1,25,
+    };
+
     public static void ironFarm(MinecraftClient mc) {
         if (mc.player == null) return;
-        int[] c = center(mc);
-        int cx = c[0], cy = c[1], cz = c[2];
+        int[] c = center5(mc);
+        int bx = c[0], by = c[1], bz = c[2];   // 塔心 = 中央竖井中心，by = 玩家脚下方块
 
-        begin("刷铁机v9-八核");
-        StructureUndo.snapshot(mc, cx - 22, cy - 16, cz - 22, cx + 22, cy + 9, cz + 22);
-        String SLAB = "minecraft:smooth_stone_slab[type=bottom]";
-        String VNBT = "{PersistenceRequired:1b,Silent:1b,VillagerData:{profession:\"minecraft:farmer\",level:2,type:\"minecraft:plains\"}}";
-        String ZNBT = "{PersistenceRequired:1b,Silent:1b}";
+        begin("刷铁机-单核复刻");
+        StructureUndo.snapshot(mc, bx - 12, by - 3, bz - 12, bx + 12, by + 32, bz + 12);
 
-        // ---------- 0. 清场：清掉旧版残留（含 v8 外围塔上的村民） ----------
-        add("/kill @e[type=minecraft:villager,distance=..50]");
-        add("/kill @e[type=minecraft:iron_golem,distance=..50]");
-        add("/kill @e[type=minecraft:zombie,distance=..50]");
+        // ---- 0. 清场 + 地基 ----
+        fill(bx - 12, by + 1, bz - 12, bx + 12, by + 32, bz + 12, "minecraft:air");
+        fill(bx - 12, by - 2, bz - 12, bx + 12, by - 1, bz + 12, "minecraft:stone");
 
-        // ---------- 1. 地基与台面 ----------
-        fill(cx - 20, cy - 16, cz - 20, cx + 20, cy - 3, cz + 20, "minecraft:stone");
-        fill(cx - 20, cy - 2, cz - 20, cx + 20, cy - 2, cz + 20, "minecraft:stone");
-        fill(cx - 20, cy - 1, cz - 20, cx + 20, cy - 1, cz + 20, "minecraft:air");
-        fill(cx - 20, cy, cz - 20, cx + 20, cy + 9, cz + 20, "minecraft:air");
-
-        // ---------- 2. 水道层挖空（外圈 max 3..8 → 站立层 cy-2） ----------
-        fill(cx - 8, cy - 2, cz + 3, cx + 8, cy - 2, cz + 8, "minecraft:air");
-        fill(cx - 8, cy - 2, cz - 8, cx + 8, cy - 2, cz - 3, "minecraft:air");
-        fill(cx + 3, cy - 2, cz - 2, cx + 8, cy - 2, cz + 2, "minecraft:air");
-        fill(cx - 8, cy - 2, cz - 2, cx - 3, cy - 2, cz + 2, "minecraft:air");
-
-        // ---------- 3. 竖井 + 岩浆池 + 漏斗底 + 地下收集 ----------
-        fill(cx - 2, cy - 2, cz - 2, cx + 2, cy - 13, cz + 2, "minecraft:air");
-        fill(cx - 2, cy - 14, cz - 2, cx + 2, cy - 14, cz + 2, "minecraft:lava");
-        for (int x = -2; x <= 2; x++)
-            for (int z = -2; z <= 2; z++)
-                set(cx + x, cy - 15, cz + z, "minecraft:hopper[facing=south]");
-        for (int x = -1; x <= 1; x++)
-            set(cx + x, cy - 15, cz + 3, "minecraft:hopper[facing=south]");
-        for (int z = 4; z <= 5; z++)
-            for (int x = -1; x <= 1; x++)
-                set(cx + x, cy - 15, cz + z, "minecraft:chest");
-
-        // ---------- 4. 井沿下半砖（挡水放傀儡） ----------
-        for (int i = -3; i <= 3; i++) {
-            set(cx + i, cy - 3, cz - 3, SLAB);
-            set(cx + i, cy - 3, cz + 3, SLAB);
-            if (i > -3 && i < 3) {
-                set(cx - 3, cy - 3, cz + i, SLAB);
-                set(cx + 3, cy - 3, cz + i, SLAB);
-            }
+        // ---- 1. 按存档逐段重建（488 段，含玻璃井/水/告示牌/熔岩/床/栅栏）----
+        for (int i = 0; i + 4 < IRON_DATA.length; i += 5) {
+            int dy = IRON_DATA[i], dz = IRON_DATA[i + 1];
+            int x1 = IRON_DATA[i + 2], x2 = IRON_DATA[i + 3];
+            String b = IRON_BLOCKS[IRON_DATA[i + 4]];
+            int y = by + dy, z = bz + dz;
+            if (x1 == x2) set(bx + x1, y, z, b);
+            else fill(bx + x1, y, z, bx + x2, y, z, b);
         }
 
-        // ---------- 5. 四向含水楼梯（水向井流） ----------
-        for (int i = -8; i <= 8; i++) {
-            set(cx + i, cy - 2, cz + 8, "minecraft:stone_brick_stairs[facing=south,half=bottom,waterlogged=true]");
-            set(cx + i, cy - 2, cz - 8, "minecraft:stone_brick_stairs[facing=north,half=bottom,waterlogged=true]");
-            if (i > -8 && i < 8) {
-                set(cx + 8, cy - 2, cz + i, "minecraft:stone_brick_stairs[facing=east,half=bottom,waterlogged=true]");
-                set(cx - 8, cy - 2, cz + i, "minecraft:stone_brick_stairs[facing=west,half=bottom,waterlogged=true]");
-            }
+        // ---- 2. ★两翼草方块（Y21 平台水面下，铁傀儡生成点）----
+        //   存档平台 16x12，中央 4x4 进水口；两侧各留 5x10 的草方块区
+        for (int side = -1; side <= 1; side += 2) {
+            int x0 = side * 6;                 // 左翼 -6..-2，右翼 2..6
+            int x1 = side * 2;
+            int lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+            fill(bx + lo, by + 20, bz - 5, bx + hi, by + 20, bz + 5, "minecraft:grass_block");
         }
 
-        // ---------- 6. 四向僵尸坑 + 外墙栅栏门 + 全台火把 ----------
-        int[][] dirs = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
-        for (int[] d : dirs) {
-            int dx = d[0], dz = d[1];
-            if (dx == 0) {
-                int z1 = Math.min(16 * dz, 18 * dz), z2 = Math.max(16 * dz, 18 * dz);
-                int zo = 18 * dz, zm = 17 * dz;
-                fill(cx - 1, cy - 1, cz + z1, cx + 1, cy - 4, cz + z2, "minecraft:air");
-                fill(cx - 1, cy - 5, cz + z1, cx + 1, cy - 5, cz + z2, "minecraft:soul_sand");
-                fill(cx - 1, cy - 4, cz + z1, cx + 1, cy - 4, cz + z2, "minecraft:water");
-                fill(cx - 1, cy - 1, cz + z1, cx + 1, cy - 1, cz + z2, SLAB);
-                set(cx - 1, cy, cz + zo, SLAB); set(cx, cy, cz + zo, SLAB); set(cx + 1, cy, cz + zo, SLAB);
-                set(cx - 1, cy, cz + zm, SLAB); set(cx + 1, cy, cz + zm, SLAB);
-                summon("minecraft:zombie", cx, cy - 4, cz + zm, ZNBT);
-            } else {
-                int x1 = Math.min(16 * dx, 18 * dx), x2 = Math.max(16 * dx, 18 * dx);
-                int xo = 18 * dx, xm = 17 * dx;
-                fill(cx + x1, cy - 1, cz - 1, cx + x2, cy - 4, cz + 1, "minecraft:air");
-                fill(cx + x1, cy - 5, cz - 1, cx + x2, cy - 5, cz + 1, "minecraft:soul_sand");
-                fill(cx + x1, cy - 4, cz - 1, cx + x2, cy - 4, cz + 1, "minecraft:water");
-                fill(cx + x1, cy - 1, cz - 1, cx + x2, cy - 1, cz + 1, SLAB);
-                set(cx + xo, cy, cz - 1, SLAB); set(cx + xo, cy, cz, SLAB); set(cx + xo, cy, cz + 1, SLAB);
-                set(cx + xm, cy, cz - 1, SLAB); set(cx + xm, cy, cz + 1, SLAB);
-                summon("minecraft:zombie", cx + xm, cy - 4, cz, ZNBT);
-            }
-            for (int t = -8; t <= 8; t += 4) {
-                if (dx == 0) {
-                    set(cx + t, cy - 1, cz + 10 * dz, "minecraft:torch");
-                    if (t != 0) set(cx + t, cy - 1, cz + 18 * dz, "minecraft:torch");
-                } else {
-                    set(cx + 10 * dx, cy - 1, cz + t, "minecraft:torch");
-                    if (t != 0) set(cx + 18 * dx, cy - 1, cz + t, "minecraft:torch");
-                }
-            }
-        }
-        // 外沿石墙 + 栅栏 + 四边正中栅栏门（怪打不开，主人一点就开）
-        fill(cx - 19, cy - 1, cz - 19, cx + 19, cy - 1, cz - 19, "minecraft:stone");
-        fill(cx - 19, cy - 1, cz + 19, cx + 19, cy - 1, cz + 19, "minecraft:stone");
-        fill(cx - 19, cy - 1, cz - 18, cx - 19, cy - 1, cz + 18, "minecraft:stone");
-        fill(cx + 19, cy - 1, cz - 18, cx + 19, cy - 1, cz + 18, "minecraft:stone");
-        fill(cx - 19, cy, cz - 19, cx + 19, cy, cz - 19, "minecraft:oak_fence");
-        fill(cx - 19, cy, cz + 19, cx + 19, cy, cz + 19, "minecraft:oak_fence");
-        fill(cx - 19, cy, cz - 18, cx - 19, cy, cz + 18, "minecraft:oak_fence");
-        fill(cx + 19, cy, cz - 18, cx + 19, cy, cz + 18, "minecraft:oak_fence");
-        set(cx, cy, cz - 19, "minecraft:oak_fence_gate[facing=south,open=false]");
-        set(cx, cy, cz + 19, "minecraft:oak_fence_gate[facing=south,open=false]");
-        set(cx - 19, cy, cz, "minecraft:oak_fence_gate[facing=east,open=false]");
-        set(cx + 19, cy, cz, "minecraft:oak_fence_gate[facing=east,open=false]");
-        // 四角平台火把（防夜间杂怪）
-        int[] cs = {-18, -14, -10, 10, 14, 18};
-        for (int gx : cs)
-            for (int gz : cs)
-                set(cx + gx, cy - 1, cz + gz, "minecraft:torch");
+        // ---- 3. ★命名僵尸「恐吓木桩」：站在玻璃井顶部（Y26 中央），永久不消失 ----
+        String zNbt = "{CustomName:'\"恐吓木桩\"',CustomNameVisible:1b,PersistenceRequired:1b,"
+                + "Silent:1b,NoAI:1b,Invulnerable:1b,Health:20.0f,"
+                + "ArmorItems:[{},{},{},{Slot:103b,id:\"minecraft:leather_helmet\",Count:1b}]}";
+        summon("minecraft:zombie", bx, by + 26, bz, zNbt);
 
-        // ---------- 7. 八座村民塔（在刷怪带内，紧贴僵尸坑） ----------
-        for (int[] d : dirs) {
-            int dx = d[0], dz = d[1];
-            for (int s = -1; s <= 1; s += 2) {
-                int tx = (dx == 0) ? cx + 4 * s : cx + 14 * dx;
-                int tz = (dx == 0) ? cz + 14 * dz : cz + 4 * s;
-                String f = (dx > 0) ? "east" : (dx < 0) ? "west" : (dz > 0) ? "south" : "north";
-                fill(tx, cy - 2, tz, tx, cy + 1, tz, "minecraft:stone");                  // 柱
-                fill(tx - 1, cy + 2, tz - 1, tx + 1, cy + 2, tz + 1, "minecraft:stone");  // 3×3 台
-                for (int b = -1; b <= 1; b++) {                                            // 3 床，头朝坑
-                    if (dx == 0) {
-                        set(tx + b, cy + 3, tz, "minecraft:red_bed[facing=" + f + ",part=foot]");
-                        set(tx + b, cy + 3, tz + dz, "minecraft:red_bed[facing=" + f + ",part=head]");
-                    } else {
-                        set(tx, cy + 3, tz + b, "minecraft:red_bed[facing=" + f + ",part=foot]");
-                        set(tx + dx, cy + 3, tz + b, "minecraft:red_bed[facing=" + f + ",part=head]");
-                    }
-                }
-                for (int b = -1; b <= 1; b++) {                                            // 侧向面玻璃
-                    if (dx == 0) {
-                        set(tx - 1, cy + 4, tz + b, "minecraft:glass");
-                        set(tx + 1, cy + 4, tz + b, "minecraft:glass");
-                    } else {
-                        set(tx + b, cy + 4, tz - 1, "minecraft:glass");
-                        set(tx + b, cy + 4, tz + 1, "minecraft:glass");
-                    }
-                }
-                if (dx == 0) {                                                             // 内向全玻璃，外向留1格
-                    fill(tx - 1, cy + 4, tz - dz, tx + 1, cy + 4, tz - dz, "minecraft:glass");
-                    set(tx - 1, cy + 4, tz + dz, "minecraft:glass");
-                } else {
-                    fill(tx - dx, cy + 4, tz - 1, tx - dx, cy + 4, tz + 1, "minecraft:glass");
-                    set(tx + dx, cy + 4, tz - 1, "minecraft:glass");
-                }
-                fill(tx - 1, cy + 5, tz - 1, tx + 1, cy + 5, tz + 1, "minecraft:oak_slab[type=bottom]");
-                for (int b = -1; b <= 1; b++) {                                            // 3 村民
-                    if (dx == 0) summon("minecraft:villager", tx + b, cy + 3, tz, VNBT);
-                    else summon("minecraft:villager", tx, cy + 3, tz + b, VNBT);
-                }
-            }
-        }
-
-        // ---------- 8. 拆 v8 遗留的外围塔（|20| 草地上八座） ----------
-        int[][] olds = {{4, 20}, {-4, 20}, {4, -20}, {-4, -20}, {20, 4}, {-20, 4}, {20, -4}, {-20, -4}};
-        for (int[] o : olds)
-            fill(cx + o[0] - 1, cy - 1, cz + o[1] - 1, cx + o[0] + 1, cy + 8, cz + o[1] + 1, "minecraft:air");
-
-        // ---------- 9. 检修井：半砖封口，挖开下梯子取铁 ----------
-        fill(cx + 2, cy - 1, cz + 10, cx + 2, cy - 15, cz + 10, "minecraft:air");
-        fill(cx + 2, cy - 2, cz + 10, cx + 2, cy - 14, cz + 10, "minecraft:ladder[facing=south]");
-        set(cx + 2, cy - 1, cz + 10, SLAB);
-        fill(cx + 1, cy - 15, cz + 6, cx + 2, cy - 14, cz + 9, "minecraft:air");
+        // ---- 4. ★两只铁傀儡：站在两侧草方块上，保护塔周边 ----
+        summon("minecraft:iron_golem", bx - 4, by + 21, bz, "{PersistenceRequired:1b}");
+        summon("minecraft:iron_golem", bx + 4, by + 21, bz, "{PersistenceRequired:1b}");
 
         mc.player.sendMessage(new net.minecraft.text.LiteralText(
-                "\u00a7e[GhostMenu] 刷铁机v9-八核修复：村民塔移入台内贴僵尸坑、四角插满火把、"
-                        + "四边正中栅栏门进出、已清场并拆除外围旧塔。天黑村民睡觉后出铁；"
-                        + "取铁：南侧内圈半砖挖开下梯子（箱子在井底旁地下）。"), false);
+                "§e[GhostMenu] 刷铁机完成：单核 1:1 复刻（" + (IRON_DATA.length / 5)
+                        + " 段）＋两翼草方块＋僵尸「恐吓木桩」＋铁傀儡 2 只。"
+                        + "记得给村民喂面包或放工作站让其入睡。"), false);
     }
     // =====================================================================
     //  刷石机 v5
