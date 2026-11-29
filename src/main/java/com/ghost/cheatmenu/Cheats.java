@@ -155,6 +155,8 @@ public class Cheats {
 
         // X-Ray 轮廓缓存重建
         com.ghost.cheatmenu.helper.XrayOutline.tick(mc);
+        // 铁傀儡索敌增强（打苦力怕等所有敌对生物）
+        try { com.ghost.cheatmenu.helper.IronGolemTargeting.tick(mc); } catch (Throwable ignored) {}
 
         // 结构生成队列：每 tick 发几条指令，避免被服务端踢
         StructureBuilder.tick(mc);
