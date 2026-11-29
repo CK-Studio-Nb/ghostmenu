@@ -88,26 +88,164 @@ public class StructureBuilder {
     }
 
     // =====================================================================
-    //  刷怪塔 v5 —— 17×17 平台（水自然断流）+ 21 格干井 + 岩浆块
+    //  刷怪塔 v11 —— 完全复刻业主存档里的白混凝土双线程圆台塔 + 扩建至4线程
     //
-    //  y 全部相对 cy（玩家脚下）
-    //
-    //  cy-1        : 25×25 石头地基（整平地面 + 挡住周边刷怪）
-    //  cy          : 收集层：箱子
-    //  cy+1        : 漏斗
-    //  cy+2        : 岩浆块（井底，干燥）
-    //  cy+3..cy+23 : 干井 1×1（落差 21 格）
-    //  cy+24       : 生成层地板 17×17 石头，中心 1×1 落怪口
-    //  cy+25..cy+26: 生成室内腔 17×17×2（全黑）
-    //  cy+27       : 石顶
-    //  cy+28       : 半砖顶（防塔顶刷怪）
-    //
-    //  ★ 水：贴 cy+25 层四边墙内侧放源水。
-    //    墙内缘在 x/z = ±8，中心洞在 0，距离 8 格 > 7 格上限
-    //    → 水流到距墙 7 格（即中心旁 1 格）就断了，中心保持干燥
-    //
-    //  ★ 火把：地基外沿一圈（每 4 格一支）+ 生成室四角内壁（不，生成室要黑）
-    //    只在塔外插，塔内保持黑暗
+    //  存档实测坐标（以塔心 X51,Z-20 为原点，y 为绝对高度差）：
+    //   y0(Y3)    泥土地面 + 陷阱箱 5×5（朝东）+ 白混凝土标记
+    //   y1(Y4)    漏斗 5×5（24 朝下 + 1 朝南）+ 红石火把 11（照明防刷怪）
+    //   y2(Y5)    灵魂营火 5×5
+    //   y3(Y6)    白混凝土 21×21 平台，中心 5×5 开洞
+    //   y4(Y7)    洞内 5×5 水源 + 玻璃围墙 21×21（88 块）
+    //   y5(Y8)    玻璃收口 12 + 水 12
+    //   —— 每个线程模块（自下而上，模块内 4 层）——
+    //   +A        白混凝土圆盘（半径 7，直径 15）
+    //   +B        浅水层（与圆盘同半径，113 格静态水；发射器触发后漫流吹怪）
+    //   +C        中心朝下发**射器**（内装水桶，被观察者触发）
+    //   +D        白混凝土圆盘（半径 8，直径 17）+ 丛林树叶圆边 + 圆心朝上观察者
+    //             顶盘怪被水吹落后落回下一层，最终进主井
+    //   原塔两线程位于 y+26..y+32（Y32-35）；扩建：4 线程，层距 30
+    //   顶部（最上线程之上）：
+    //   水柱芯 2 格（Y37/38）+ 伞盖（平滑石英台阶大圆盘 直径 35）+
+    //   伞盖心朝下发**射器** + 顶面红石时钟（20 中继器 4 刻 + 红石线 + 拉杆）
+    //   爬塔梯子：塔心白混凝土柱从 y3 直通伞盖顶，梯子贴柱四面，柱壁插满火把
+    //  =====================================================================
+    public static void mobTower(MinecraftClient mc) {
+        if (mc.player == null) return;
+        int[] c = center(mc);
+        int bx = c[0], by = c[1], bz = c[2];   // 塔心地面锚点（对应存档 X51,Z-20,Y3）
+        int TH = 4;                            // 线程数（业主原 2，扩建 4）
+
+        begin("刷怪塔v11-四线程");
+        StructureUndo.snapshot(mc, bx - 19, by - 4, bz - 19, bx + 19, by + 130, bz + 19);
+        String WC = "minecraft:white_concrete";
+        String SLABQ = "minecraft:smooth_quartz_slab[type=bottom]";
+
+        // ============ 0. 清场 + 平整地面（塔基 41×41 至 y-1） ============
+        fill(bx - 20, by + 1, bz - 20, bx + 20, by + 5, bz + 20, "minecraft:air");
+        fill(bx - 20, by - 1, bz - 20, bx + 20, by - 1, bz + 20, "minecraft:dirt");
+
+        // ============ 1. y0 陷阱箱 5×5（朝东，存档原样：left/right双箱拼合） ============
+        //   存档：25 箱 = 5 单 + 10 左 + 10 右 → 直接摆 25 single 最稳（视觉一致）
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                set(bx + dx, by, bz + dz, "minecraft:trapped_chest[facing=east,type=single]");
+
+        // ============ 2. y1 漏斗 5×5（24 朝下 + 1 朝南出口）+ 红石火把照明 ============
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                set(bx + dx, by + 1, bz + dz, "minecraft:hopper[facing=down,enabled=true]");
+        set(bx + 2, by + 1, bz + 2, "minecraft:hopper[facing=south,enabled=true]"); // 出口漏斗（覆盖南角）
+        // 红石火把：照存档分布（漏斗圈外散布 11 根）
+        int[][] rt = {{7,0},{4,3},{0,6},{-4,3},{-7,0},{-4,-3},{-7,-4},{0,-7},{4,-3},{8,-5},{-1,9}};
+        for (int[] p : rt) set(bx + p[0], by + 1, bz + p[1], "minecraft:redstone_torch[lit=true]");
+
+        // ============ 3. y2 灵魂营火 5×5（朝向照存档：东南西北混排） ============
+        String[] cf = {"east","west","south","north"};
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++) {
+                String f = cf[(dx + dz + 8) % 4];
+                set(bx + dx, by + 2, bz + dz, "minecraft:soul_campfire[facing=" + f + ",lit=true,signal_fire=false]");
+            }
+
+        // ============ 4. y3 白混凝土平台 21×21（中心 5×5 开洞） ============
+        for (int dx = -10; dx <= 10; dx++)
+            for (int dz = -10; dz <= 10; dz++) {
+                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) continue; // 中心洞
+                set(bx + dx, by + 3, bz + dz, WC);
+            }
+
+        // ============ 5. y4 水膜 + 玻璃围墙（21×21 边框） ============
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                set(bx + dx, by + 4, bz + dz, "minecraft:water[level=0]");
+        for (int i = -10; i <= 10; i++) {
+            set(bx + i, by + 4, bz - 10, "minecraft:glass");
+            set(bx + i, by + 4, bz + 10, "minecraft:glass");
+            set(bx - 10, by + 4, bz + i, "minecraft:glass");
+            set(bx + 10, by + 4, bz + i, "minecraft:glass");
+        }
+        // y5 收口（洞口正上 5×5 玻璃环 + 四角水收口）
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++) {
+                boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+                if (edge) set(bx + dx, by + 5, bz + dz, "minecraft:glass");
+                else set(bx + dx, by + 5, bz + dz, "minecraft:water[level=0]");
+            }
+
+        // ============ 6. 线程模块（TH 个，层距 30；模块底 = y+26 起） ============
+        for (int t = 0; t < TH; t++) {
+            int base = by + 29 + t * 30;   // +A 层（白盘）绝对 y
+            // +A 白混凝土圆盘 r=7
+            for (int dx = -7; dx <= 7; dx++)
+                for (int dz = -7; dz <= 7; dz++)
+                    if (dx * dx + dz * dz <= 49) set(bx + dx, base, bz + dz, WC);
+            // +B 浅水层（覆盖整盘；发射器触发时漫流，常态由指令铺为源水）
+            for (int dx = -7; dx <= 7; dx++)
+                for (int dz = -7; dz <= 7; dz++)
+                    if (dx * dx + dz * dz <= 49) set(bx + dx, base + 1, bz + dz, "minecraft:water[level=0]");
+            // +C 中心朝下发**射器**（内装水桶由玩家补充，装水 NBT 客户端无法写入）
+            set(bx, base + 2, bz, "minecraft:dispenser[facing=down,triggered=false]");
+            // +D 白盘 r=8 + 树叶圆边 + 中心朝上观察者
+            for (int dx = -8; dx <= 8; dx++)
+                for (int dz = -8; dz <= 8; dz++) {
+                    int d2 = dx * dx + dz * dz;
+                    if (d2 <= 56) set(bx + dx, base + 3, bz + dz, WC);
+                    else if (d2 <= 64) set(bx + dx, base + 3, bz + dz, "minecraft:jungle_leaves[persistent=true,distance=7]");
+                }
+            set(bx, base + 3, bz, "minecraft:observer[facing=up,powered=false]");
+            // 模块间白混凝土支撑柱（塔心 1×1，供梯子附着）
+            if (t > 0) fill(bx, by + 6, bz, bx, base - 1, bz, "minecraft:white_concrete");
+        }
+
+        // ============ 7. 顶部：水柱芯 + 伞盖 + 发**射器** + 红石时钟 ============
+        int top = by + 29 + (TH - 1) * 30 + 4;  // 最上线程 +D 层之上
+        set(bx, top + 2, bz, "minecraft:water[level=0]");
+        set(bx, top + 3, bz, "minecraft:water[level=0]");
+        int canopy = top + 5;                    // 伞盖层（石英台阶）
+        // 伞盖：r=17 大圆盘（石英台阶）
+        for (int dx = -17; dx <= 17; dx++)
+            for (int dz = -17; dz <= 17; dz++)
+                if (dx * dx + dz * dz <= 289) set(bx + dx, canopy, bz + dz, SLABQ);
+        set(bx, canopy, bz, "minecraft:dispenser[facing=down,triggered=false]");
+        // 红石时钟环：伞盖上 r=14 一圈，20 组中继器(4刻)+红石线闭环+拉杆
+        //   用参数化圆采样：每 18° 一个节点 = 中继器，节点间补红石线
+        for (int a = 0; a < 360; a += 3) {
+            int x = (int) Math.round(14 * Math.cos(Math.toRadians(a)));
+            int z = (int) Math.round(14 * Math.sin(Math.toRadians(a)));
+            set(bx + x, canopy + 1, bz + z, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
+        }
+        for (int a = 0; a < 360; a += 18) {
+            int x = (int) Math.round(14 * Math.cos(Math.toRadians(a)));
+            int z = (int) Math.round(14 * Math.sin(Math.toRadians(a)));
+            set(bx + x, canopy + 1, bz + z, "minecraft:repeater[delay=4,facing=east,locked=false,powered=false]");
+        }
+        set(bx + 14, canopy + 1, bz, "minecraft:lever[face=floor,facing=south,powered=false]");
+
+        // ============ 8. 爬塔梯子：塔心白混凝土柱 + 四面梯子 + 火把满柱 ============
+        //   柱：y4 → canopy-1（穿过水膜中心需断开 y4-y5 的水，柱从 y6 起立）
+        fill(bx, by + 6, bz, bx, canopy - 1, bz, "minecraft:white_concrete");
+        //   梯子四面（从 y6 到 canopy-1）
+        for (int y = by + 6; y <= canopy - 1; y++) {
+            set(bx + 1, y, bz, "minecraft:ladder[facing=east]");
+            set(bx - 1, y, bz, "minecraft:ladder[facing=west]");
+            set(bx, y, bz + 1, "minecraft:ladder[facing=south]");
+            set(bx, y, bz - 1, "minecraft:ladder[facing=north]");
+        }
+        //   柱壁火把（每 5 格，四面轮插）
+        for (int y = by + 6; y <= canopy - 1; y += 5) {
+            set(bx + 1, y, bz - 1, "minecraft:torch");
+            set(bx - 1, y, bz + 1, "minecraft:torch");
+        }
+
+        // ============ 9. 入口：Y6 平台北侧开 1×2 门洞（进箱子区） ============
+        set(bx, by + 3, bz - 10, "minecraft:air");
+        set(bx, by + 4, bz - 10, "minecraft:air");
+
+        mc.player.sendMessage(new net.minecraft.text.LiteralText(
+                "\u00a7e[GhostMenu] 刷怪塔v11-四线程复刻扩建：底层水膜井+营火+25箱；"
+                        + TH + " 个自触发线程模块（盘+水+发射器+观察者）；伞盖+时钟+中心水柱；"
+                        + "塔心梯子直通顶层（火把照明）。发射器记得手动装水桶！"), false);
+    }
     // =====================================================================
     public static void mobTower(MinecraftClient mc) {
         if (mc.player == null) return;
