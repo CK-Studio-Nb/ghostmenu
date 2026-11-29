@@ -631,21 +631,11 @@ public class StructureBuilder {
             int dy = IRON_DATA[i], dz = IRON_DATA[i + 1];
             int x1 = IRON_DATA[i + 2], x2 = IRON_DATA[i + 3];
             String b = IRON_BLOCKS[IRON_DATA[i + 4]];
-            // ★业主指示：删除岩浆（原处死装置）——铁傀儡不再被烧死
-            if (b.startsWith("minecraft:lava")) continue;
             int y = by + dy, z = bz + dz;
             if (x1 == x2) set(bx + x1, y, z, b);
             else fill(bx + x1, y, z, bx + x2, y, z, b);
         }
 
-        // ---- 1b. ★玻璃井开洞：北侧开 3 格高缺口，铁傀儡可直接走出来 ----
-        //   玻璃井范围：相对 x -2..+3 / z -2..+3（存档 X597-602 / Z245-250）
-        //   在北壁 z = -2 开 3x1 口（x -1..+1），高度 dy 8..10（井身中段）
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = 8; dy <= 10; dy++) {
-                set(bx + dx, by + dy, bz - 2, "minecraft:air");
-            }
-        }
 
         // ---- 2. ★僵尸「恐吓木桩」：中央玻璃笼内（Y26，玻璃圈中心）----
         String zNbt = "{CustomName:'\"恐吓木桩\"',CustomNameVisible:1b,"
@@ -668,6 +658,122 @@ public class StructureBuilder {
                         + "逐格复刻 " + (IRON_DATA.length / 5) + " 段，含 4 格草方块。"
                         + "中央僵尸「恐吓木桩」+ 13 村民。已删除岩浆、玻璃井开 3 格洞口。"), false);
     }
+    // =====================================================================
+    //  铁傀儡生成机 —— 独立选项（无除鼠装置，铁傀儡出生后自由护主）
+    //
+    //  与刷铁机的区别：
+    //    刷铁机：铁傀儡掉进玻璃井 → 岩浆烧死 → 掉铁锭（生产铁）
+    //    本机  ：铁傀儡生在平台上 → 自由走动 → 跟着玩家巡逻（生产保镖）
+    //
+    //  原版机制：
+    //    · 3 个以上村民在村庄内睡过觉
+    //    · 村民看见僵尸 → 触发铁傀儡召唤
+    //    · 铁傀儡生成在村庄范围内草方块/泥土上
+    //    · 本机不设岩浆，出生即自由
+    //
+    //  结构（区块对齐，中心 +8,+8）：
+    //    cy     11x11 草方块平台 ← 铁傀儡生成面
+    //    cy+1..3 村民房 5x5（3 床 + 3 工作站），西北角
+    //    cy+1..3 僵尸玻璃笼 3x3（内 1x1，命名「恐吓木桩」），东南角
+    //    cy+1..2 外围玻璃围栏，北侧留 3 格缺口供铁傀儡外出
+    //    cy+6   玻璃顶盖
+    //  =====================================================================
+    public static void golemFarm(MinecraftClient mc) {
+        if (mc.player == null) return;
+
+        int px = (int) Math.floor(mc.player.getX());
+        int pz = (int) Math.floor(mc.player.getZ());
+        int chunkMinX = (px >> 4) << 4;
+        int chunkMinZ = (pz >> 4) << 4;
+        int cx = chunkMinX + 8;
+        int cz = chunkMinZ + 8;
+        int cy = (int) Math.floor(mc.player.getY());
+
+        begin("铁傀儡生成机");
+        StructureUndo.snapshot(mc, cx - 7, cy - 2, cz - 7, cx + 7, cy + 10, cz + 7);
+
+        // ---- 0. 清场 ----
+        fill(cx - 6, cy + 1, cz - 6, cx + 6, cy + 9, cz + 6, "minecraft:air");
+
+        // ---- 1. 平台：11x11 草方块 ----
+        fill(cx - 5, cy, cz - 5, cx + 5, cy, cz + 5, "minecraft:grass_block");
+
+        // ---- 2. 村民房 5x5（西北角 x -4..0, z -4..0）----
+        for (int x = -4; x <= 0; x++) {
+            for (int z = -4; z <= 0; z++) {
+                boolean wall = (x == -4 || x == 0 || z == -4 || z == 0);
+                if (!wall) continue;
+                for (int y = cy + 1; y <= cy + 3; y++) {
+                    // 朝东（x=0）那面中段用玻璃，让村民能看到东南角的僵尸
+                    boolean glass = (x == 0 && y == cy + 2 && z >= -3 && z <= -1);
+                    set(cx + x, y, cz + z, glass ? "minecraft:glass" : "minecraft:stone");
+                }
+            }
+        }
+        // 屋顶 + 地板（保证村民不站土上）
+        fill(cx - 4, cy + 4, cz - 4, cx, cy + 4, cz, "minecraft:stone");
+        fill(cx - 3, cy, cz - 3, cx - 1, cy, cz - 1, "minecraft:stone");
+
+        // ---- 3. 3 床 + 3 工作站 ----
+        set(cx - 3, cy + 1, cz - 1, "minecraft:red_bed[facing=south,part=foot]");
+        set(cx - 3, cy + 1, cz - 2, "minecraft:red_bed[facing=south,part=head]");
+        set(cx - 2, cy + 1, cz - 1, "minecraft:red_bed[facing=south,part=foot]");
+        set(cx - 2, cy + 1, cz - 2, "minecraft:red_bed[facing=south,part=head]");
+        set(cx - 1, cy + 1, cz - 1, "minecraft:red_bed[facing=south,part=foot]");
+        set(cx - 1, cy + 1, cz - 2, "minecraft:red_bed[facing=south,part=head]");
+        set(cx - 3, cy + 1, cz - 3, "minecraft:composter");
+        set(cx - 2, cy + 1, cz - 3, "minecraft:barrel");
+        set(cx - 1, cy + 1, cz - 3, "minecraft:smithing_table");
+
+        // ---- 4. 僵尸玻璃笼 3x3（东南角 x +2..+4, z +2..+4），内腔 1x1 ----
+        for (int x = 2; x <= 4; x++) {
+            for (int z = 2; z <= 4; z++) {
+                boolean edge = (x == 2 || x == 4 || z == 2 || z == 4);
+                if (!edge) continue;
+                for (int y = cy + 1; y <= cy + 3; y++) {
+                    set(cx + x, y, cz + z, "minecraft:glass");
+                }
+            }
+        }
+        fill(cx + 2, cy + 4, cz + 2, cx + 4, cy + 4, cz + 4, "minecraft:glass");
+
+        // ---- 5. 外围玻璃围栏（高 2，北侧 z=-5 留 3 格缺口 x -1..+1）----
+        for (int i = -5; i <= 5; i++) {
+            boolean gap = (i >= -1 && i <= 1);
+            for (int y = cy + 1; y <= cy + 2; y++) {
+                if (!gap) set(cx + i, y, cz - 5, "minecraft:glass");
+                set(cx + i, y, cz + 5, "minecraft:glass");
+                set(cx - 5, y, cz + i, "minecraft:glass");
+                set(cx + 5, y, cz + i, "minecraft:glass");
+            }
+        }
+
+        // ---- 6. 实体：3 村民 + 1 僵尸「恐吓木桩」----
+        String vNbt = "{PersistenceRequired:1b,VillagerData:{profession:\"minecraft:farmer\","
+                + "level:2,type:\"minecraft:plains\"}}";
+        summon("minecraft:villager", cx - 3, cy + 1, cz - 2, vNbt);
+        summon("minecraft:villager", cx - 2, cy + 1, cz - 2, vNbt);
+        summon("minecraft:villager", cx - 1, cy + 1, cz - 2, vNbt);
+
+        String zNbt = "{CustomName:'\"恐吓木桩\"',CustomNameVisible:1b,"
+                + "PersistenceRequired:1b,Silent:1b,NoAI:1b,Invulnerable:1b,"
+                + "ArmorItems:[{},{},{},{Slot:103b,id:\"minecraft:leather_helmet\",Count:1b}]}";
+        summon("minecraft:zombie", cx + 3, cy + 1, cz + 3, zNbt);
+
+        // ---- 7. 顶盖 + 照明（防止平台刷杂怪）----
+        fill(cx - 5, cy + 6, cz - 5, cx + 5, cy + 6, cz + 5, "minecraft:glass");
+        for (int i = -4; i <= 4; i += 4) {
+            for (int j = -4; j <= 4; j += 4) {
+                set(cx + i, cy + 5, cz + j, "minecraft:lantern[hanging=true]");
+            }
+        }
+
+        mc.player.sendMessage(new net.minecraft.text.LiteralText(
+                "\u00a7e[GhostMenu] 铁傀儡生成机完成（区块 " + (chunkMinX >> 4) + "," + (chunkMinZ >> 4)
+                        + "）：11x11 草平台 + 3 村民 + 3 床 + 僵尸「恐吓木桩」。"
+                        + "无岩浆处死，铁傀儡出生后自由巡逻护主，北侧缺口供外出。"), false);
+    }
+
     // =====================================================================
     //  刷石机 v5
     // =====================================================================
