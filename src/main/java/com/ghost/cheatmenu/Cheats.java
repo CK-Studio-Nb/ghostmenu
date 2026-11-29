@@ -85,6 +85,7 @@ public class Cheats {
             new Action("刷 3 只末影人", () -> spawnMobs("enderman", 3)),
             new Action("生成 刷铁机(僵尸恐吓+熔岩+漏斗)", () -> StructureBuilder.ironFarm(mc())),
             new Action("生成 刷怪塔(24格摔落+漏斗)", () -> StructureBuilder.mobTower(mc())),
+            new Action("生成 铁傀儡生成机(护主用)", () -> StructureBuilder.golemFarm(mc())),
             new Action("生成 刷石机(水+熔岩+活塞)", () -> StructureBuilder.cobbleGen(mc())),
             new Action("生成 小木屋(床+工作台+熔炉+箱)", () -> StructureBuilder.cabin(mc())),
             new Action("撤销上次建筑", () -> StructureUndo.undo(mc())),
