@@ -528,6 +528,23 @@ public class StructureBuilder {
         "minecraft:water[level=5]",
         "minecraft:water[level=6]",
     };
+    // ===== 存档实体坐标（相对塔心，来自 region Level.Entities）=====
+    // 村民 13 只（原始 X593-606 / Y26 / Z242-253 四角床区）
+    private static final float[] IRON_VILLAGERS = {
+        -5.50f, 22.56f, -4.50f,
+        -5.50f, 22.56f, 6.50f,
+        -4.50f, 22.00f, -4.50f,
+        -4.50f, 22.00f, 6.50f,
+        -4.50f, 22.00f, 6.50f,
+        -3.50f, 22.56f, -4.50f,
+        6.30f, 22.00f, -4.30f,
+        6.50f, 22.00f, 6.50f,
+        6.50f, 22.00f, 6.50f,
+        6.50f, 22.00f, 6.50f,
+        6.50f, 22.56f, -3.50f,
+        6.67f, 22.00f, -4.67f,
+        7.50f, 22.56f, -4.50f,
+    };
     private static final int[] IRON_DATA = {
         -1,-11,-11,13,17,-1,-10,-11,13,17,-1,-9,-11,13,17,-1,-8,-11,13,17,-1,-7,-11,-8,17,-1,-7,9,13,17,-1,-6,-11,-8,17,-1,-6,-6,7,17,-1,-6,9,13,17,-1,-5,-11,-8,17,
         -1,-5,-6,7,17,-1,-5,9,13,17,-1,-4,-11,-8,17,-1,-4,-6,7,17,-1,-4,9,13,17,-1,-3,-11,-8,17,-1,-3,-6,7,17,-1,-3,9,13,17,-1,-2,-11,-8,17,-1,-2,-6,-3,17,
@@ -614,9 +631,20 @@ public class StructureBuilder {
             int dy = IRON_DATA[i], dz = IRON_DATA[i + 1];
             int x1 = IRON_DATA[i + 2], x2 = IRON_DATA[i + 3];
             String b = IRON_BLOCKS[IRON_DATA[i + 4]];
+            // ★业主指示：删除岩浆（原处死装置）——铁傀儡不再被烧死
+            if (b.startsWith("minecraft:lava")) continue;
             int y = by + dy, z = bz + dz;
             if (x1 == x2) set(bx + x1, y, z, b);
             else fill(bx + x1, y, z, bx + x2, y, z, b);
+        }
+
+        // ---- 1b. ★玻璃井开洞：北侧开 3 格高缺口，铁傀儡可直接走出来 ----
+        //   玻璃井范围：相对 x -2..+3 / z -2..+3（存档 X597-602 / Z245-250）
+        //   在北壁 z = -2 开 3x1 口（x -1..+1），高度 dy 8..10（井身中段）
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 8; dy <= 10; dy++) {
+                set(bx + dx, by + dy, bz - 2, "minecraft:air");
+            }
         }
 
         // ---- 2. ★僵尸「恐吓木桩」：中央玻璃笼内（Y26，玻璃圈中心）----
@@ -625,17 +653,20 @@ public class StructureBuilder {
                 + "ArmorItems:[{},{},{},{Slot:103b,id:\"minecraft:leather_helmet\",Count:1b}]}";
         summon("minecraft:zombie", bx, by + 26, bz, zNbt);
 
-        // ---- 3. ★3 村民：四角床中间的空地（村民要能躺床，不能被墙挡）----
+        // ---- 3. ★13 村民：按存档精确坐标（四角床区，Y26）----
         String vNbt = "{PersistenceRequired:1b,VillagerData:{profession:\"minecraft:farmer\","
                 + "level:2,type:\"minecraft:plains\"}}";
-        summon("minecraft:villager", bx - 4, by + 26, bz - 4, vNbt);   // 西北角
-        summon("minecraft:villager", bx + 4, by + 26, bz - 4, vNbt);   // 东北角
-        summon("minecraft:villager", bx - 4, by + 26, bz + 4, vNbt);   // 西南角
+        for (int i = 0; i + 2 < IRON_VILLAGERS.length; i += 3) {
+            summon("minecraft:villager",
+                    bx + (int) Math.round(IRON_VILLAGERS[i]),
+                    by + (int) Math.round(IRON_VILLAGERS[i + 1]),
+                    bz + (int) Math.round(IRON_VILLAGERS[i + 2]), vNbt);
+        }
 
         mc.player.sendMessage(new net.minecraft.text.LiteralText(
                 "§e[GhostMenu] 刷铁机完成（区块对齐 " + (chunkMinX >> 4) + "," + (chunkMinZ >> 4) + "）："
                         + "逐格复刻 " + (IRON_DATA.length / 5) + " 段，含 4 格草方块。"
-                        + "中央僵尸「恐吓木桩」，四角 3 村民。铁傀儡不在此生成。"), false);
+                        + "中央僵尸「恐吓木桩」+ 13 村民。已删除岩浆、玻璃井开 3 格洞口。"), false);
     }
     // =====================================================================
     //  刷石机 v5
