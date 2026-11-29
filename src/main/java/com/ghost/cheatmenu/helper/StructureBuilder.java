@@ -94,6 +94,148 @@ public class StructureBuilder {
 
     private static void begin(String n) { QUEUE.clear(); label = n; total = 0; }
     private static void add(String c) { QUEUE.add(c); total++; }
+    // ============ 直写模式（单机内置服务端）：不走指令，直接 setBlockState ============
+    private static IntegratedServer integrated() {
+        return MinecraftClient.getInstance().getServer();
+    }
+
+    private static ServerWorld overworld(IntegratedServer srv) {
+        return srv.getWorld(World.OVERWORLD);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BlockState parseState(String id) {
+        try {
+            String bid = id;
+            String props = null;
+            int br = id.indexOf('[');
+            if (br >= 0) {
+                bid = id.substring(0, br);
+                props = id.substring(br + 1, id.length() - 1);
+            }
+            Block block = Registry.BLOCK.get(new Identifier(bid));
+            BlockState st = block.getDefaultState();
+            if (props != null && !props.isEmpty()) {
+                for (String kv : props.split(",")) {
+                    int eq = kv.indexOf('=');
+                    if (eq <= 0) continue;
+                    Property prop = st.getBlock().getStateManager().getProperty(kv.substring(0, eq));
+                    if (prop == null) continue;
+                    java.util.Optional val = prop.parse(kv.substring(eq + 1));
+                    if (val.isPresent()) st = st.with(prop, (Comparable) val.get());
+                }
+            }
+            return st;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void writeDirect(IntegratedServer srv, int x, int y, int z, String b) {
+        srv.execute(() -> {
+            ServerWorld w = overworld(srv);
+            if (w == null) return;
+            BlockState st = parseState(b);
+            if (st == null) return;
+            BlockPos pos = new BlockPos(x, y, z);
+            w.setBlockState(pos, st);
+            if (b.startsWith("minecraft:dispenser")) {
+                BlockEntity be = w.getBlockEntity(pos);
+                if (be instanceof DispenserBlockEntity) {
+                    ((DispenserBlockEntity) be).setStack(4, new ItemStack(Items.WATER_BUCKET));
+                }
+            }
+        });
+    }
+
+    private static void fillDirect(IntegratedServer srv, int x1, int y1, int z1, int x2, int y2, int z2, String b) {
+        srv.execute(() -> {
+            ServerWorld w = overworld(srv);
+            if (w == null) return;
+            BlockState st = parseState(b);
+            if (st == null) return;
+            for (int xx = Math.min(x1, x2); xx <= Math.max(x1, x2); xx++)
+                for (int yy = Math.min(y1, y2); yy <= Math.max(y1, y2); yy++)
+                    for (int zz = Math.min(z1, z2); zz <= Math.max(z1, z2); zz++)
+                        w.setBlockState(new BlockPos(xx, yy, zz), st);
+        });
+    }
+
+    private static void fill(int x1, int y1, int z1, int x2, int y2, int z2, String b) {
+        IntegratedServer srv = integrated();
+        if (srv != null) { fillDirect(srv, x1, y1, z1, x2, y2, z2, b); return; }
+        add(String.format("/fill %d %d %d %d %d %d %s", x1, y1, z1, x2, y2, z2, b));
+    }
+
+    private static void set(int x, int y, int z, String b) {
+        IntegratedServer srv = integrated();
+        if (srv != null) { writeDirect(srv, x, y, z, b); return; }
+        if (!QUEUE.isEmpty()) {
+            String last = QUEUE.get(QUEUE.size() - 1);
+            if (last.startsWith("/setblock ")) {
+                String[] p = last.split(" ", 5);
+                if (p.length == 5 && !p[4].contains(" ")) {
+                    try {
+                        int lx = Integer.parseInt(p[1]);
+                        int ly = Integer.parseInt(p[2]);
+                        int lz = Integer.parseInt(p[3]);
+                        if (ly == y && lz == z && lx + 1 == x && p[4].equals(b)) {
+                            QUEUE.set(QUEUE.size() - 1,
+                                String.format("/fill %d %d %d %d %d %d %s", lx, ly, lz, x, y, z, b));
+                            total++;
+                            return;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            } else if (last.startsWith("/fill ")) {
+                String[] f = last.split(" ", 8);
+                if (f.length == 8 && !f[7].contains(" ")) {
+                    try {
+                        int y1 = Integer.parseInt(f[2]);
+                        int z1 = Integer.parseInt(f[3]);
+                        int x2 = Integer.parseInt(f[4]);
+                        int y2 = Integer.parseInt(f[5]);
+                        int z2 = Integer.parseInt(f[6]);
+                        if (y1 == y && z1 == z && y2 == y && z2 == z && x2 + 1 == x && f[7].equals(b)) {
+                            f[4] = String.valueOf(x);
+                            QUEUE.set(QUEUE.size() - 1, String.join(" ", f));
+                            total++;
+                            return;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        add(String.format("/setblock %d %d %d %s", x, y, z, b));
+    }
+
+    private static void summon(String e, int x, int y, int z, String nbt) {
+        IntegratedServer srv = integrated();
+        if (srv != null) {
+            final String eid = e;
+            final String tag = nbt;
+            srv.execute(() -> {
+                ServerWorld w = overworld(srv);
+                if (w == null) return;
+                try {
+                    NbtCompound n = (tag == null || tag.isEmpty()) ? new NbtCompound() : StringNbtReader.parse(tag);
+                    n.putString("id", eid);
+                    NbtList pos = new NbtList();
+                    pos.add(NbtDouble.of(x + 0.5));
+                    pos.add(NbtDouble.of(y));
+                    pos.add(NbtDouble.of(z + 0.5));
+                    n.put("Pos", pos);
+                    Entity ent = EntityType.loadEntityWithPassengers(n, w, (ee) -> ee);
+                    if (ent != null) w.spawnEntity(ent);
+                } catch (Throwable ignored) {}
+            });
+            return;
+        }
+        add(nbt == null || nbt.isEmpty()
+                ? String.format("/summon %s %d %d %d", e, x, y, z)
+                : String.format("/summon %s %d %d %d %s", e, x, y, z, nbt));
+    }
+
 
     // =====================================================================
     //  刷怪塔 —— 业主存档 1:1 精确复刻（逐格来自 region 文件）
