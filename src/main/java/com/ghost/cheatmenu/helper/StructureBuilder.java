@@ -53,16 +53,17 @@ public class StructureBuilder {
 
     private static final List<String> QUEUE = new ArrayList<>();
     private static final int PER_TICK = 4;
+    private static int gate = 0;
     private static String label = "";
     private static int total = 0;
 
     public static void tick(MinecraftClient mc) {
         if (QUEUE.isEmpty()) return;
         if (mc.player == null || mc.getNetworkHandler() == null) return;
-        int n = Math.min(PER_TICK, QUEUE.size());
-        for (int i = 0; i < n; i++) {
-            mc.getNetworkHandler().sendPacket(new ChatMessageC2SPacket(QUEUE.remove(0)));
-        }
+        // 反刷屏保护：每 3 tick 发 1 条 ≈ 6.7 条/秒（联机服务器 anti-spam 安全线）
+        gate++;
+        if (gate % 3 != 0) return;
+        mc.getNetworkHandler().sendPacket(new ChatMessageC2SPacket(QUEUE.remove(0)));
         if (QUEUE.isEmpty() && mc.player != null) {
             mc.player.sendMessage(new net.minecraft.text.LiteralText(
                     "\u00a7a[GhostMenu] " + label + " 生成完毕（" + total + " 条指令）"), false);
@@ -78,7 +79,41 @@ public class StructureBuilder {
     private static void fill(int x1, int y1, int z1, int x2, int y2, int z2, String b) {
         add(String.format("/fill %d %d %d %d %d %d %s", x1, y1, z1, x2, y2, z2, b));
     }
+    // 连续同方块合并：与队列末条同 y/z、x 连续 +1 且方块相同 → 改写为 fill
     private static void set(int x, int y, int z, String b) {
+        if (!QUEUE.isEmpty()) {
+            String last = QUEUE.get(QUEUE.size() - 1);
+            // 匹配 /setblock X Y Z BLOCK（BLOCK 无空格）
+            if (last.startsWith("/setblock ")) {
+                String[] p = last.split(" ", 5);
+                if (p.length == 5 && !p[4].contains(" ")) {
+                    try {
+                        int lx = Integer.parseInt(p[1]);
+                        int ly = Integer.parseInt(p[2]);
+                        int lz = Integer.parseInt(p[3]);
+                        if (ly == y && lz == z && lx + 1 == x && p[4].equals(b)) {
+                            QUEUE.set(QUEUE.size() - 1,
+                                String.format("/fill %d %d %d %d %d %d %s", lx, ly, lz, x, y, z, b));
+                            total++;
+                            return;
+                        }
+                        // 末条已是 fill 且可延伸
+                        if (last.startsWith("/fill ")) {
+                            String[] f = last.split(" ", 8);
+                            if (f.length == 8 && !f[7].contains(" ")
+                                    && Integer.parseInt(f[2]) == y && Integer.parseInt(f[3]) == z
+                                    && Integer.parseInt(f[5]) == y && Integer.parseInt(f[6]) == z
+                                    && Integer.parseInt(f[4]) + 1 == x && f[7].equals(b)) {
+                                f[4] = String.valueOf(x);
+                                QUEUE.set(QUEUE.size() - 1, String.join(" ", f));
+                                total++;
+                                return;
+                            }
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
         add(String.format("/setblock %d %d %d %s", x, y, z, b));
     }
     private static void summon(String e, int x, int y, int z, String nbt) {
