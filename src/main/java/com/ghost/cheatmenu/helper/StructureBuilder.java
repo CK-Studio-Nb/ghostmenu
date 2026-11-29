@@ -639,7 +639,7 @@ public class StructureBuilder {
 
         // ---- 2. ★僵尸「恐吓木桩」：中央玻璃笼内（Y26，玻璃圈中心）----
         String zNbt = "{CustomName:'\"恐吓木桩\"',CustomNameVisible:1b,"
-                + "PersistenceRequired:1b,Silent:1b,NoAI:1b,Invulnerable:1b,"
+                + "PersistenceRequired:1b,Silent:1b,Invulnerable:1b,"
                 + "ArmorItems:[{},{},{},{Slot:103b,id:\"minecraft:leather_helmet\",Count:1b}]}";
         summon("minecraft:zombie", bx, by + 26, bz, zNbt);
 
@@ -647,16 +647,17 @@ public class StructureBuilder {
         String vNbt = "{PersistenceRequired:1b,VillagerData:{profession:\"minecraft:farmer\","
                 + "level:2,type:\"minecraft:plains\"}}";
         for (int i = 0; i + 2 < IRON_VILLAGERS.length; i += 3) {
+            // X/Z 取整格中心，Y 用 floor 保证站在方块上（不能 round，否则悬空掉落）
             summon("minecraft:villager",
-                    bx + (int) Math.round(IRON_VILLAGERS[i]),
-                    by + (int) Math.round(IRON_VILLAGERS[i + 1]),
-                    bz + (int) Math.round(IRON_VILLAGERS[i + 2]), vNbt);
+                    bx + (int) Math.floor(IRON_VILLAGERS[i]),
+                    by + (int) Math.floor(IRON_VILLAGERS[i + 1]),
+                    bz + (int) Math.floor(IRON_VILLAGERS[i + 2]), vNbt);
         }
 
         mc.player.sendMessage(new net.minecraft.text.LiteralText(
                 "§e[GhostMenu] 刷铁机完成（区块对齐 " + (chunkMinX >> 4) + "," + (chunkMinZ >> 4) + "）："
                         + "逐格复刻 " + (IRON_DATA.length / 5) + " 段，含 4 格草方块。"
-                        + "中央僵尸「恐吓木桩」+ 13 村民。已删除岩浆、玻璃井开 3 格洞口。"), false);
+                        + "中央僵尸「恐吓木桩」+ 13 村民，岩浆处死照旧。"), false);
     }
     // =====================================================================
     //  铁傀儡生成机 —— 独立选项（无除鼠装置，铁傀儡出生后自由护主）
@@ -756,7 +757,7 @@ public class StructureBuilder {
         summon("minecraft:villager", cx - 1, cy + 1, cz - 2, vNbt);
 
         String zNbt = "{CustomName:'\"恐吓木桩\"',CustomNameVisible:1b,"
-                + "PersistenceRequired:1b,Silent:1b,NoAI:1b,Invulnerable:1b,"
+                + "PersistenceRequired:1b,Silent:1b,Invulnerable:1b,"
                 + "ArmorItems:[{},{},{},{Slot:103b,id:\"minecraft:leather_helmet\",Count:1b}]}";
         summon("minecraft:zombie", cx + 3, cy + 1, cz + 3, zNbt);
 
