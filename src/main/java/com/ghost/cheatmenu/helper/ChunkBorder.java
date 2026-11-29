@@ -32,6 +32,9 @@ public class ChunkBorder {
     private static final float[] COL_NEAR = {0.40f, 0.85f, 1.00f, 0.55f};   // 相邻区块：淡青
     private static final float[] COL_FAR  = {0.40f, 0.85f, 1.00f, 0.28f};   // 外围：更淡
 
+    /** 线段去重：相邻区块共享的边只画一次，避免 alpha 叠加导致角上发白（格子大小失真） */
+    private static final java.util.Set<String> SEEN = new java.util.HashSet<>();
+
     public static void render(MatrixStack ms, VertexConsumerProvider consumers, Vec3d cam) {
         if (!Cheats.CHUNK_BORDER.on) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -45,6 +48,7 @@ public class ChunkBorder {
         double yLo = py - V_DOWN;
         double yHi = py + V_UP;
 
+        SEEN.clear();
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getLines());
         ms.push();
         ms.translate(-cam.x, -cam.y, -cam.z);
@@ -66,26 +70,42 @@ public class ChunkBorder {
                 float r = col[0], g = col[1], b = col[2], a = col[3];
 
                 // 4 条竖直棱
-                edge(vc, entry, bx, yLo, bz, bx, yHi, bz, r, g, b, a);
-                edge(vc, entry, bx + 16, yLo, bz, bx + 16, yHi, bz, r, g, b, a);
-                edge(vc, entry, bx, yLo, bz + 16, bx, yHi, bz + 16, r, g, b, a);
-                edge(vc, entry, bx + 16, yLo, bz + 16, bx + 16, yHi, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx, yLo, bz, bx, yHi, bz, r, g, b, a);
+                dedup(vc, entry, bx + 16, yLo, bz, bx + 16, yHi, bz, r, g, b, a);
+                dedup(vc, entry, bx, yLo, bz + 16, bx, yHi, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx + 16, yLo, bz + 16, bx + 16, yHi, bz + 16, r, g, b, a);
 
                 // 顶部矩形（yLo 和 yHi 各一圈，方便俯视时看清格子）
-                edge(vc, entry, bx, yLo, bz, bx + 16, yLo, bz, r, g, b, a);
-                edge(vc, entry, bx + 16, yLo, bz, bx + 16, yLo, bz + 16, r, g, b, a);
-                edge(vc, entry, bx + 16, yLo, bz + 16, bx, yLo, bz + 16, r, g, b, a);
-                edge(vc, entry, bx, yLo, bz + 16, bx, yLo, bz, r, g, b, a);
+                dedup(vc, entry, bx, yLo, bz, bx + 16, yLo, bz, r, g, b, a);
+                dedup(vc, entry, bx + 16, yLo, bz, bx + 16, yLo, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx + 16, yLo, bz + 16, bx, yLo, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx, yLo, bz + 16, bx, yLo, bz, r, g, b, a);
 
-                edge(vc, entry, bx, yHi, bz, bx + 16, yHi, bz, r, g, b, a);
-                edge(vc, entry, bx + 16, yHi, bz, bx + 16, yHi, bz + 16, r, g, b, a);
-                edge(vc, entry, bx + 16, yHi, bz + 16, bx, yHi, bz + 16, r, g, b, a);
-                edge(vc, entry, bx, yHi, bz + 16, bx, yHi, bz, r, g, b, a);
+                dedup(vc, entry, bx, yHi, bz, bx + 16, yHi, bz, r, g, b, a);
+                dedup(vc, entry, bx + 16, yHi, bz, bx + 16, yHi, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx + 16, yHi, bz + 16, bx, yHi, bz + 16, r, g, b, a);
+                dedup(vc, entry, bx, yHi, bz + 16, bx, yHi, bz, r, g, b, a);
             }
         }
 
         ms.pop();
         ((VertexConsumerProvider.Immediate) consumers).draw(RenderLayer.getLines());
+    }
+
+    /** 去重后画线：同一条边（含反向）只画一次 */
+    private static void dedup(VertexConsumer vc, MatrixStack.Entry e,
+                              double x1, double y1, double z1,
+                              double x2, double y2, double z2,
+                              float r, float g, float b, float a) {
+        // 规范化：字典序小的端点放前面，保证 a→b 与 b→a 得到同一个 key
+        boolean swap = (x1 > x2)
+                || (x1 == x2 && y1 > y2)
+                || (x1 == x2 && y1 == y2 && z1 > z2);
+        String k = swap
+                ? x2 + "," + y2 + "," + z2 + "|" + x1 + "," + y1 + "," + z1
+                : x1 + "," + y1 + "," + z1 + "|" + x2 + "," + y2 + "," + z2;
+        if (!SEEN.add(k)) return;
+        edge(vc, e, x1, y1, z1, x2, y2, z2, r, g, b, a);
     }
 
     private static void edge(VertexConsumer vc, MatrixStack.Entry e,
