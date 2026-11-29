@@ -95,341 +95,146 @@ public class StructureBuilder {
     private static void begin(String n) { QUEUE.clear(); label = n; total = 0; }
     private static void add(String c) { QUEUE.add(c); total++; }
 
-    // ============ 直写模式（单机内置服务端）：不走指令，直接 setBlockState ============
-    private static IntegratedServer integrated() {
-        return MinecraftClient.getInstance().getServer();   // 单机有内置服务端；联机为 null
-    }
-
-    private static ServerWorld overworld(IntegratedServer srv) {
-        return srv.getWorld(World.OVERWORLD);
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static BlockState parseState(String id) {
-        try {
-            String bid = id;
-            String props = null;
-            int br = id.indexOf('[');
-            if (br >= 0) {
-                bid = id.substring(0, br);
-                props = id.substring(br + 1, id.length() - 1);
-            }
-            Block block = Registry.BLOCK.get(new Identifier(bid));
-            BlockState st = block.getDefaultState();
-            if (props != null && !props.isEmpty()) {
-                for (String kv : props.split(",")) {
-                    int eq = kv.indexOf('=');
-                    if (eq <= 0) continue;
-                    Property prop = st.getBlock().getStateManager().getProperty(kv.substring(0, eq));
-                    if (prop == null) continue;
-                    java.util.Optional val = prop.parse(kv.substring(eq + 1));
-                    if (val.isPresent()) st = st.with(prop, (Comparable) val.get());
-                }
-            }
-            return st;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static void writeDirect(IntegratedServer srv, int x, int y, int z, String b) {
-        srv.execute(() -> {
-            ServerWorld w = overworld(srv);
-            if (w == null) return;
-            BlockState st = parseState(b);
-            if (st == null) return;
-            BlockPos pos = new BlockPos(x, y, z);
-            w.setBlockState(pos, st);
-            if (b.startsWith("minecraft:dispenser")) {
-                BlockEntity be = w.getBlockEntity(pos);
-                if (be instanceof DispenserBlockEntity) {
-                    ((DispenserBlockEntity) be).setStack(4, new ItemStack(Items.WATER_BUCKET));
-                }
-            }
-        });
-    }
-
-    private static void fillDirect(IntegratedServer srv, int x1, int y1, int z1, int x2, int y2, int z2, String b) {
-        srv.execute(() -> {
-            ServerWorld w = overworld(srv);
-            if (w == null) return;
-            BlockState st = parseState(b);
-            if (st == null) return;
-            for (int xx = Math.min(x1, x2); xx <= Math.max(x1, x2); xx++)
-                for (int yy = Math.min(y1, y2); yy <= Math.max(y1, y2); yy++)
-                    for (int zz = Math.min(z1, z2); zz <= Math.max(z1, z2); zz++)
-                        w.setBlockState(new BlockPos(xx, yy, zz), st);
-        });
-    }
-
-    private static void fill(int x1, int y1, int z1, int x2, int y2, int z2, String b) {
-        IntegratedServer srv = integrated();
-        if (srv != null) { fillDirect(srv, x1, y1, z1, x2, y2, z2, b); return; }
-        add(String.format("/fill %d %d %d %d %d %d %s", x1, y1, z1, x2, y2, z2, b));
-    }
-    // 连续同方块合并：与队列末条同 y/z、x 连续 +1 且方块相同 → 改写为 fill
-    private static void set(int x, int y, int z, String b) {
-        IntegratedServer srv = integrated();
-        if (srv != null) { writeDirect(srv, x, y, z, b); return; }
-        if (!QUEUE.isEmpty()) {
-            String last = QUEUE.get(QUEUE.size() - 1);
-            // 匹配 /setblock X Y Z BLOCK（BLOCK 无空格）
-            if (last.startsWith("/setblock ")) {
-                String[] p = last.split(" ", 5);
-                if (p.length == 5 && !p[4].contains(" ")) {
-                    try {
-                        int lx = Integer.parseInt(p[1]);
-                        int ly = Integer.parseInt(p[2]);
-                        int lz = Integer.parseInt(p[3]);
-                        if (ly == y && lz == z && lx + 1 == x && p[4].equals(b)) {
-                            QUEUE.set(QUEUE.size() - 1,
-                                String.format("/fill %d %d %d %d %d %d %s", lx, ly, lz, x, y, z, b));
-                            total++;
-                            return;
-                        }
-                        // 末条已是 fill 且可延伸
-                        if (last.startsWith("/fill ")) {
-                            String[] f = last.split(" ", 8);
-                            if (f.length == 8 && !f[7].contains(" ")
-                                    && Integer.parseInt(f[2]) == y && Integer.parseInt(f[3]) == z
-                                    && Integer.parseInt(f[5]) == y && Integer.parseInt(f[6]) == z
-                                    && Integer.parseInt(f[4]) + 1 == x && f[7].equals(b)) {
-                                f[4] = String.valueOf(x);
-                                QUEUE.set(QUEUE.size() - 1, String.join(" ", f));
-                                total++;
-                                return;
-                            }
-                        }
-                    } catch (NumberFormatException ignored) {}
-                }
-            }
-        }
-        add(String.format("/setblock %d %d %d %s", x, y, z, b));
-    }
-    private static void summon(String e, int x, int y, int z, String nbt) {
-        IntegratedServer srv = integrated();
-        if (srv != null) {
-            final String eid = e;
-            final String tag = nbt;
-            srv.execute(() -> {
-                ServerWorld w = overworld(srv);
-                if (w == null) return;
-                try {
-                    NbtCompound n = (tag == null || tag.isEmpty()) ? new NbtCompound() : StringNbtReader.parse(tag);
-                    n.putString("id", eid);
-                    NbtList pos = new NbtList();
-                    pos.add(NbtDouble.of(x + 0.5));
-                    pos.add(NbtDouble.of(y));
-                    pos.add(NbtDouble.of(z + 0.5));
-                    n.put("Pos", pos);
-                    Entity ent = EntityType.loadEntityWithPassengers(n, w, (ee) -> ee); 
-                    if (ent != null) w.spawnEntity(ent);
-                } catch (Throwable ignored) {}
-            });
-            return;
-        }
-        add(nbt == null || nbt.isEmpty()
-                ? String.format("/summon %s %d %d %d", e, x, y, z)
-                : String.format("/summon %s %d %d %d %s", e, x, y, z, nbt));
-    }
+    // =====================================================================
+    //  刷怪塔 —— 业主存档 1:1 精确复刻（逐格来自 region 文件）
+    //  来源：《新的世界 (4).zip》主世界，塔体绝对 X31-69 / Y0-40 / Z-38~-2
+    //  锚点：存档塔心 X51,Y3,Z-20；地形方块(dirt/bedrock/grass_block)已排除
+    //  =====================================================================
+    // ===== 业主存档精确复刻数据（X51,Y3,Z-20 为锚点，逐格来自 新的世界(4).zip）=====
+    private static final String[] MT_BLOCKS = {
+        "minecraft:dispenser[facing=down,triggered=false]",
+        "minecraft:glass",
+        "minecraft:hopper[enabled=true,facing=down]",
+        "minecraft:hopper[enabled=true,facing=south]",
+        "minecraft:jungle_leaves[distance=7,persistent=true]",
+        "minecraft:lever[face=floor,facing=south,powered=false]",
+        "minecraft:observer[facing=up,powered=false]",
+        "minecraft:redstone_torch[lit=true]",
+        "minecraft:redstone_wire[east=none,north=none,power=0,south=side,west=side]",
+        "minecraft:redstone_wire[east=none,north=side,power=0,south=none,west=side]",
+        "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+        "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+        "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=none]",
+        "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=side]",
+        "minecraft:repeater[delay=4,facing=east,locked=false,powered=false]",
+        "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]",
+        "minecraft:repeater[delay=4,facing=north,locked=false,powered=true]",
+        "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]",
+        "minecraft:smooth_quartz_slab[type=bottom,waterlogged=false]",
+        "minecraft:smooth_quartz_slab[type=double,waterlogged=false]",
+        "minecraft:smooth_quartz_slab[type=top,waterlogged=false]",
+        "minecraft:soul_campfire[facing=east,lit=true,signal_fire=false,waterlogged=false]",
+        "minecraft:soul_campfire[facing=south,lit=true,signal_fire=false,waterlogged=false]",
+        "minecraft:soul_campfire[facing=west,lit=true,signal_fire=false,waterlogged=false]",
+        "minecraft:torch",
+        "minecraft:trapped_chest[facing=east,type=left,waterlogged=false]",
+        "minecraft:trapped_chest[facing=east,type=right,waterlogged=false]",
+        "minecraft:trapped_chest[facing=east,type=single,waterlogged=false]",
+        "minecraft:water[level=0]",
+        "minecraft:water[level=1]",
+        "minecraft:water[level=2]",
+        "minecraft:water[level=3]",
+        "minecraft:water[level=4]",
+        "minecraft:water[level=5]",
+        "minecraft:water[level=6]",
+        "minecraft:water[level=7]",
+        "minecraft:water[level=8]",
+        "minecraft:white_concrete",
+    };
+    // 每条: y, z, x1, x2, blockIndex（沿 x 连续的同一状态段）
+    private static final int[] MT_DATA = {
+        -2,-1,4,4,37,-2,0,-1,-1,37,-2,1,-2,-2,24,-1,0,-1,-1,37,-1,0,4,4,37,0,-3,2,2,37,0,-2,-2,-1,27,0,-2,0,0,25,0,-2,1,1,27,0,-2,2,2,25,
+        0,-1,-2,-1,25,0,-1,0,0,26,0,-1,1,1,25,0,-1,2,2,26,0,0,-2,-1,26,0,0,0,0,25,0,0,1,1,26,0,0,2,2,27,0,1,-2,-1,25,0,1,0,0,26,
+        0,1,1,2,25,0,1,4,4,37,0,2,-2,-1,26,0,2,0,0,27,0,2,1,2,26,0,3,-3,-2,37,0,3,3,3,37,0,5,-1,-1,37,0,14,-19,-19,37,1,-5,2,2,7,
+        1,-5,5,5,7,1,-4,-2,-2,7,1,-3,-6,-6,7,1,-2,-2,0,2,1,-2,1,1,3,1,-2,2,2,2,1,-1,-2,2,2,1,-1,8,8,7,1,0,-8,-8,7,1,0,-2,-1,2,
+        1,0,0,0,37,1,0,1,2,2,1,1,-2,2,2,1,2,-2,2,2,1,3,-8,-8,7,1,6,5,5,7,1,7,-8,-8,7,1,7,-4,-4,7,1,7,-1,-1,7,2,-2,-2,-2,21,
+        2,-2,-1,1,22,2,-2,2,2,23,2,-1,-2,0,21,2,-1,1,1,22,2,-1,2,2,23,2,0,-2,0,21,2,0,1,2,23,2,1,-2,-2,22,2,1,-1,-1,21,2,1,0,2,23,
+        2,2,-2,1,21,2,2,2,2,23,3,-10,-10,10,37,3,-9,-10,10,37,3,-8,-10,10,37,3,-7,-10,10,37,3,-6,-10,10,37,3,-5,-10,10,37,3,-4,-10,10,37,3,-3,-10,10,37,
+        3,-2,-10,-3,37,3,-2,3,10,37,3,-1,-10,-3,37,3,-1,3,10,37,3,0,-10,-3,37,3,0,3,10,37,3,1,-10,-3,37,3,1,3,10,37,3,2,-10,-3,37,3,2,3,10,37,
+        3,3,-10,10,37,3,4,-10,10,37,3,5,-10,10,37,3,6,-10,10,37,3,7,-10,10,37,3,8,-10,10,37,3,9,-10,10,37,3,10,-10,10,37,4,-11,-11,11,1,4,-10,-11,-11,1,
+        4,-10,-10,-9,36,4,-10,-8,8,28,4,-10,9,10,36,4,-10,11,11,1,4,-9,-11,-11,1,4,-9,-10,-10,36,4,-9,-9,9,29,4,-9,10,10,36,4,-9,11,11,1,4,-8,-11,-11,1,
+        4,-8,-10,-10,28,4,-8,-9,-9,29,4,-8,-8,8,30,4,-8,9,9,29,4,-8,10,10,28,4,-8,11,11,1,4,-7,-11,-11,1,4,-7,-10,-10,28,4,-7,-9,-9,29,4,-7,-8,-8,30,
+        4,-7,-7,7,31,4,-7,8,8,30,4,-7,9,9,29,4,-7,10,10,28,4,-7,11,11,1,4,-6,-11,-11,1,4,-6,-10,-10,28,4,-6,-9,-9,29,4,-6,-8,-8,30,4,-6,-7,-7,31,
+        4,-6,-6,6,32,4,-6,7,7,31,4,-6,8,8,30,4,-6,9,9,29,4,-6,10,10,28,4,-6,11,11,1,4,-5,-11,-11,1,4,-5,-10,-10,28,4,-5,-9,-9,29,4,-5,-8,-8,30,
+        4,-5,-7,-7,31,4,-5,-6,-6,32,4,-5,-5,5,33,4,-5,6,6,32,4,-5,7,7,31,4,-5,8,8,30,4,-5,9,9,29,4,-5,10,10,28,4,-5,11,11,1,4,-4,-11,-11,1,
+        4,-4,-10,-10,28,4,-4,-9,-9,29,4,-4,-8,-8,30,4,-4,-7,-7,31,4,-4,-6,-6,32,4,-4,-5,-5,33,4,-4,-4,4,34,4,-4,5,5,33,4,-4,6,6,32,4,-4,7,7,31,
+        4,-4,8,8,30,4,-4,9,9,29,4,-4,10,10,28,4,-4,11,11,1,4,-3,-11,-11,1,4,-3,-10,-10,28,4,-3,-9,-9,29,4,-3,-8,-8,30,4,-3,-7,-7,31,4,-3,-6,-6,32,
+        4,-3,-5,-5,33,4,-3,-4,-4,34,4,-3,-3,3,35,4,-3,4,4,34,4,-3,5,5,33,4,-3,6,6,32,4,-3,7,7,31,4,-3,8,8,30,4,-3,9,9,29,4,-3,10,10,28,
+        4,-3,11,11,1,4,-2,-11,-11,1,4,-2,-10,-10,28,4,-2,-9,-9,29,4,-2,-8,-8,30,4,-2,-7,-7,31,4,-2,-6,-6,32,4,-2,-5,-5,33,4,-2,-4,-4,34,4,-2,-3,-3,35,
+        4,-2,3,3,35,4,-2,4,4,34,4,-2,5,5,33,4,-2,6,6,32,4,-2,7,7,31,4,-2,8,8,30,4,-2,9,9,29,4,-2,10,10,28,4,-2,11,11,1,4,-1,-11,-11,1,
+        4,-1,-10,-10,28,4,-1,-9,-9,29,4,-1,-8,-8,30,4,-1,-7,-7,31,4,-1,-6,-6,32,4,-1,-5,-5,33,4,-1,-4,-4,34,4,-1,-3,-3,35,4,-1,3,3,35,4,-1,4,4,34,
+        4,-1,5,5,33,4,-1,6,6,32,4,-1,7,7,31,4,-1,8,8,30,4,-1,9,9,29,4,-1,10,10,28,4,-1,11,11,1,4,0,-11,-11,1,4,0,-10,-10,28,4,0,-9,-9,29,
+        4,0,-8,-8,30,4,0,-7,-7,31,4,0,-6,-6,32,4,0,-5,-5,33,4,0,-4,-4,34,4,0,-3,-3,35,4,0,3,3,35,4,0,4,4,34,4,0,5,5,33,4,0,6,6,32,
+        4,0,7,7,31,4,0,8,8,30,4,0,9,9,29,4,0,10,10,28,4,0,11,11,1,4,1,-11,-11,1,4,1,-10,-10,28,4,1,-9,-9,29,4,1,-8,-8,30,4,1,-7,-7,31,
+        4,1,-6,-6,32,4,1,-5,-5,33,4,1,-4,-4,34,4,1,-3,-3,35,4,1,3,3,35,4,1,4,4,34,4,1,5,5,33,4,1,6,6,32,4,1,7,7,31,4,1,8,8,30,
+        4,1,9,9,29,4,1,10,10,28,4,1,11,11,1,4,2,-11,-11,1,4,2,-10,-10,28,4,2,-9,-9,29,4,2,-8,-8,30,4,2,-7,-7,31,4,2,-6,-6,32,4,2,-5,-5,33,
+        4,2,-4,-4,34,4,2,-3,-3,35,4,2,3,3,35,4,2,4,4,34,4,2,5,5,33,4,2,6,6,32,4,2,7,7,31,4,2,8,8,30,4,2,9,9,29,4,2,10,10,28,
+        4,2,11,11,1,4,3,-11,-11,1,4,3,-10,-10,28,4,3,-9,-9,29,4,3,-8,-8,30,4,3,-7,-7,31,4,3,-6,-6,32,4,3,-5,-5,33,4,3,-4,-4,34,4,3,-3,3,35,
+        4,3,4,4,34,4,3,5,5,33,4,3,6,6,32,4,3,7,7,31,4,3,8,8,30,4,3,9,9,29,4,3,10,10,28,4,3,11,11,1,4,4,-11,-11,1,4,4,-10,-10,28,
+        4,4,-9,-9,29,4,4,-8,-8,30,4,4,-7,-7,31,4,4,-6,-6,32,4,4,-5,-5,33,4,4,-4,4,34,4,4,5,5,33,4,4,6,6,32,4,4,7,7,31,4,4,8,8,30,
+        4,4,9,9,29,4,4,10,10,28,4,4,11,11,1,4,5,-11,-11,1,4,5,-10,-10,28,4,5,-9,-9,29,4,5,-8,-8,30,4,5,-7,-7,31,4,5,-6,-6,32,4,5,-5,5,33,
+        4,5,6,6,32,4,5,7,7,31,4,5,8,8,30,4,5,9,9,29,4,5,10,10,28,4,5,11,11,1,4,6,-11,-11,1,4,6,-10,-10,28,4,6,-9,-9,29,4,6,-8,-8,30,
+        4,6,-7,-7,31,4,6,-6,6,32,4,6,7,7,31,4,6,8,8,30,4,6,9,9,29,4,6,10,10,28,4,6,11,11,1,4,7,-11,-11,1,4,7,-10,-10,28,4,7,-9,-9,29,
+        4,7,-8,-8,30,4,7,-7,7,31,4,7,8,8,30,4,7,9,9,29,4,7,10,10,28,4,7,11,11,1,4,8,-11,-11,1,4,8,-10,-10,28,4,8,-9,-9,29,4,8,-8,8,30,
+        4,8,9,9,29,4,8,10,10,28,4,8,11,11,1,4,9,-11,-11,1,4,9,-10,-10,36,4,9,-9,9,29,4,9,10,10,36,4,9,11,11,1,4,10,-11,-11,1,4,10,-10,-9,36,
+        4,10,-8,8,28,4,10,9,10,36,4,10,11,11,1,4,11,-11,11,1,5,-11,-11,-10,1,5,-11,10,11,1,5,-10,-11,-11,1,5,-10,-10,-10,28,5,-10,-9,-9,29,5,-10,9,9,29,
+        5,-10,10,10,28,5,-10,11,11,1,5,-9,-10,-10,29,5,-9,10,10,29,5,9,-10,-10,29,5,9,10,10,29,5,10,-11,-11,1,5,10,-10,-10,28,5,10,-9,-9,29,5,10,9,9,29,
+        5,10,10,10,28,5,10,11,11,1,5,11,-11,-10,1,5,11,10,11,1,29,-7,0,0,37,29,-6,-1,1,37,29,-5,-2,2,37,29,-4,-3,3,37,29,-3,-4,4,37,29,-2,-5,5,37,
+        29,-1,-6,6,37,29,0,-7,7,37,29,1,-6,6,37,29,2,-5,5,37,29,3,-4,4,37,29,4,-3,3,37,29,5,-2,2,37,29,6,-1,1,37,29,7,0,0,37,30,-7,0,0,35,
+        30,-6,-1,-1,35,30,-6,0,0,34,30,-6,1,1,35,30,-5,-2,-2,35,30,-5,-1,-1,34,30,-5,0,0,33,30,-5,1,1,34,30,-5,2,2,35,30,-4,-3,-3,35,30,-4,-2,-2,34,
+        30,-4,-1,-1,33,30,-4,0,0,32,30,-4,1,1,33,30,-4,2,2,34,30,-4,3,3,35,30,-3,-4,-4,35,30,-3,-3,-3,34,30,-3,-2,-2,33,30,-3,-1,-1,32,30,-3,0,0,31,
+        30,-3,1,1,32,30,-3,2,2,33,30,-3,3,3,34,30,-3,4,4,35,30,-2,-5,-5,35,30,-2,-4,-4,34,30,-2,-3,-3,33,30,-2,-2,-2,32,30,-2,-1,-1,31,30,-2,0,0,30,
+        30,-2,1,1,31,30,-2,2,2,32,30,-2,3,3,33,30,-2,4,4,34,30,-2,5,5,35,30,-1,-6,-6,35,30,-1,-5,-5,34,30,-1,-4,-4,33,30,-1,-3,-3,32,30,-1,-2,-2,31,
+        30,-1,-1,-1,30,30,-1,0,0,29,30,-1,1,1,30,30,-1,2,2,31,30,-1,3,3,32,30,-1,4,4,33,30,-1,5,5,34,30,-1,6,6,35,30,0,-7,-7,35,30,0,-6,-6,34,
+        30,0,-5,-5,33,30,0,-4,-4,32,30,0,-3,-3,31,30,0,-2,-2,30,30,0,-1,-1,29,30,0,0,0,28,30,0,1,1,29,30,0,2,2,30,30,0,3,3,31,30,0,4,4,32,
+        30,0,5,5,33,30,0,6,6,34,30,0,7,7,35,30,1,-6,-6,35,30,1,-5,-5,34,30,1,-4,-4,33,30,1,-3,-3,32,30,1,-2,-2,31,30,1,-1,-1,30,30,1,0,0,29,
+        30,1,1,1,30,30,1,2,2,31,30,1,3,3,32,30,1,4,4,33,30,1,5,5,34,30,1,6,6,35,30,2,-5,-5,35,30,2,-4,-4,34,30,2,-3,-3,33,30,2,-2,-2,32,
+        30,2,-1,-1,31,30,2,0,0,30,30,2,1,1,31,30,2,2,2,32,30,2,3,3,33,30,2,4,4,34,30,2,5,5,35,30,3,-4,-4,35,30,3,-3,-3,34,30,3,-2,-2,33,
+        30,3,-1,-1,32,30,3,0,0,31,30,3,1,1,32,30,3,2,2,33,30,3,3,3,34,30,3,4,4,35,30,4,-3,-3,35,30,4,-2,-2,34,30,4,-1,-1,33,30,4,0,0,32,
+        30,4,1,1,33,30,4,2,2,34,30,4,3,3,35,30,5,-2,-2,35,30,5,-1,-1,34,30,5,0,0,33,30,5,1,1,34,30,5,2,2,35,30,6,-1,-1,35,30,6,0,0,34,
+        30,6,1,1,35,30,7,0,0,35,31,0,0,0,0,32,-8,0,0,4,32,-7,-1,-1,4,32,-7,0,0,37,32,-7,1,1,4,32,-6,-2,-2,4,32,-6,-1,1,37,32,-6,2,2,4,
+        32,-5,-3,-3,4,32,-5,-2,2,37,32,-5,3,3,4,32,-4,-4,-4,4,32,-4,-3,3,37,32,-4,4,4,4,32,-3,-5,-5,4,32,-3,-4,4,37,32,-3,5,5,4,32,-2,-6,-6,4,
+        32,-2,-5,5,37,32,-2,6,6,4,32,-1,-7,-7,4,32,-1,-6,6,37,32,-1,7,7,4,32,0,-8,-8,4,32,0,-7,-1,37,32,0,0,0,6,32,0,1,7,37,32,0,8,8,4,
+        32,1,-7,-7,4,32,1,-6,6,37,32,1,7,7,4,32,2,-6,-6,4,32,2,-5,5,37,32,2,6,6,4,32,3,-5,-5,4,32,3,-4,4,37,32,3,5,5,4,32,4,-4,-4,4,
+        32,4,-3,3,37,32,4,4,4,4,32,5,-3,-3,4,32,5,-2,2,37,32,5,3,3,4,32,6,-2,-2,4,32,6,-1,1,37,32,6,2,2,4,32,7,-1,-1,4,32,7,0,0,37,
+        32,7,1,1,4,32,8,0,0,4,34,0,0,0,36,35,0,0,0,28,36,-17,0,0,18,36,-16,-1,1,18,36,-15,-2,2,18,36,-14,-3,3,18,36,-13,-4,4,18,36,-12,-5,5,18,
+        36,-11,-6,6,18,36,-10,-7,7,18,36,-9,-8,8,18,36,-8,-9,9,18,36,-7,-10,-1,18,36,-7,0,0,19,36,-7,1,1,20,36,-7,2,2,19,36,-7,3,10,18,36,-6,-11,-1,18,
+        36,-6,0,2,19,36,-6,3,11,18,36,-5,-12,-1,18,36,-5,0,1,19,36,-5,2,12,18,36,-4,-13,-1,18,36,-4,0,1,19,36,-4,2,13,18,36,-3,-14,-1,18,36,-3,0,1,19,
+        36,-3,2,14,18,36,-2,-15,-1,18,36,-2,0,1,19,36,-2,2,15,18,36,-1,-16,-2,18,36,-1,-1,1,19,36,-1,2,16,18,36,0,-17,-2,18,36,0,-1,-1,19,36,0,0,0,0,
+        36,0,1,1,19,36,0,2,17,18,36,1,-16,-2,18,36,1,-1,1,19,36,1,2,16,18,36,2,-15,-1,18,36,2,0,1,19,36,2,2,15,18,36,3,-14,-1,18,36,3,0,1,19,
+        36,3,2,14,18,36,4,-13,-1,18,36,4,0,1,19,36,4,2,13,18,36,5,-12,-1,18,36,5,0,1,19,36,5,2,12,18,36,6,-11,-1,18,36,6,0,2,19,36,6,3,11,18,
+        36,7,-10,10,18,36,8,-9,9,18,36,9,-8,8,18,36,10,-7,7,18,36,11,-6,6,18,36,12,-5,5,18,36,13,-4,4,18,36,14,-3,3,18,36,15,-2,2,18,36,16,-1,1,18,
+        36,17,0,0,18,37,-7,0,0,11,37,-7,1,1,14,37,-7,2,2,8,37,-6,0,0,15,37,-6,1,1,11,37,-6,2,2,9,37,-5,0,0,15,37,-5,1,1,17,37,-4,0,0,15,
+        37,-4,1,1,17,37,-3,0,0,15,37,-3,1,1,17,37,-2,0,0,15,37,-2,1,1,17,37,-1,-1,-1,11,37,-1,0,0,9,37,-1,1,1,17,37,0,-1,-1,10,37,0,1,1,17,
+        37,1,-1,-1,12,37,1,0,0,8,37,1,1,1,17,37,2,0,0,16,37,2,1,1,17,37,3,0,0,15,37,3,1,1,17,37,4,0,0,15,37,4,1,1,17,37,5,0,0,15,
+        37,5,1,1,10,37,6,0,0,12,37,6,1,1,13,37,6,2,2,5,
+    };
 
     public static void mobTower(MinecraftClient mc) {
         if (mc.player == null) return;
         int[] c = center(mc);
-        int bx = c[0], by = c[1], bz = c[2];   // 塔心锚点（对应存档 X51,Z-20,Y3）
-        int TH = 4;                            // 线程数
+        int bx = c[0], by = c[1], bz = c[2];
 
-        begin("刷怪塔v12-四线程");
-        StructureUndo.snapshot(mc, bx - 19, by - 4, bz - 19, bx + 19, by + 130, bz + 19);
-        String WC = "minecraft:white_concrete";
+        begin("刷怪塔-原版精确复刻");
+        StructureUndo.snapshot(mc, bx - 21, by - 1, bz - 19, bx + 19, by + 38, bz + 19);
 
-        // =====================================================
-        // 0. 清场 + 平整地面
-        // =====================================================
-        fill(bx - 20, by + 1, bz - 20, bx + 20, by + 5, bz + 20, "minecraft:air");
-        fill(bx - 20, by - 1, bz - 20, bx + 20, by - 1, bz + 20, "minecraft:dirt");
+        fill(bx - 21, by + 1, bz - 19, bx + 19, by + 38, bz + 19, "minecraft:air");
+        fill(bx - 21, by, bz - 19, bx + 19, by, bz + 19, "minecraft:grass_block");
 
-        // =====================================================
-        // 1. y0 收集层：陷阱箱 5×5（朝东）
-        // =====================================================
-        for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++)
-                set(bx + dx, by, bz + dz, "minecraft:trapped_chest[facing=east,type=single]");
-
-        // =====================================================
-        // 2. y1 漏斗 5×5（中心朝南出口 → 箱）+ 红石火把照明圈
-        // =====================================================
-        for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++)
-                set(bx + dx, by + 1, bz + dz, "minecraft:hopper[facing=down,enabled=true]");
-        set(bx, by + 1, bz + 2, "minecraft:hopper[facing=south,enabled=true]");
-        int[][] rt = {{7,0},{4,3},{0,6},{-4,3},{-7,0},{-4,-3},{-7,-4},{0,-7},{4,-3},{8,-5},{-1,9}};
-        for (int[] p : rt) set(bx + p[0], by + 1, bz + p[1], "minecraft:redstone_torch[lit=true]");
-
-        // =====================================================
-        // 3. y2 处死层：灵魂营火 5×5
-        // =====================================================
-        String[] cf = {"east","west","south","north"};
-        for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++) {
-                String f = cf[(dx + dz + 8) % 4];
-                set(bx + dx, by + 2, bz + dz, "minecraft:soul_campfire[facing=" + f + ",lit=true,signal_fire=false]");
-            }
-
-        // =====================================================
-        // 4. y3 白混凝土平台 21×21（中心 5×5 洞）
-        // =====================================================
-        for (int dx = -10; dx <= 10; dx++)
-            for (int dz = -10; dz <= 10; dz++) {
-                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) continue;
-                set(bx + dx, by + 3, bz + dz, WC);
-            }
-
-        // =====================================================
-        // 5. y4 冲洗水膜：整个平台面铺一层静态水（傀儡/怪落进即被推向中心洞）
-        //    四周玻璃墙（y4-y5，21×21 边框）挡水挡怪
-        // =====================================================
-        for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++)
-                set(bx + dx, by + 4, bz + dz, "minecraft:water[level=0]");
-        for (int i = -10; i <= 10; i++) {
-            set(bx + i, by + 4, bz - 10, "minecraft:glass");
-            set(bx + i, by + 4, bz + 10, "minecraft:glass");
-            set(bx - 10, by + 4, bz + i, "minecraft:glass");
-            set(bx + 10, by + 4, bz + i, "minecraft:glass");
-            set(bx + i, by + 5, bz - 10, "minecraft:glass");
-            set(bx + i, by + 5, bz + 10, "minecraft:glass");
-            set(bx - 10, by + 5, bz + i, "minecraft:glass");
-            set(bx + 10, by + 5, bz + i, "minecraft:glass");
+        for (int i = 0; i + 4 < MT_DATA.length; i += 5) {
+            int dy = MT_DATA[i], dz = MT_DATA[i + 1];
+            int x1 = MT_DATA[i + 2], x2 = MT_DATA[i + 3];
+            String b = MT_BLOCKS[MT_DATA[i + 4]];
+            int y = by + dy, z = bz + dz;
+            if (x1 == x2) set(bx + x1, y, z, b);
+            else fill(bx + x1, y, z, bx + x2, y, z, b);
         }
-        // y5 洞口正上收口：玻璃环 + 中心水
-        for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++) {
-                boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
-                if (edge) set(bx + dx, by + 5, bz + dz, "minecraft:glass");
-                else set(bx + dx, by + 5, bz + dz, "minecraft:water[level=0]");
-            }
-
-        // =====================================================
-        // 6. 线程模块 ×TH（层距 30）
-        //    +0 白混凝土圆盘 r7（实心，怪刷面上）
-        //    +1 浅水层 r7（发射器触发后漫流吹怪下盘）★常态已铺好水
-        //    +2 中心发射器（朝下，预装水桶——仅直写模式）
-        //    +3 白盘 r8（承接上一层吹落的怪）+ 树叶圆边 + 圆心观察者（朝上）
-        //    循环：观察者检测到顶层怪 → 触发同层发射器 → 水漫圆盘 → 怪滑落到下层盘
-        //    → 最终从最底线程的盘边被吹到主平台水膜 → 推进中心洞 → 营火
-        // =====================================================
-        int firstBase = by + 29;
-        for (int t = 0; t < TH; t++) {
-            int base = firstBase + t * 30;
-            for (int dx = -7; dx <= 7; dx++)
-                for (int dz = -7; dz <= 7; dz++)
-                    if (dx * dx + dz * dz <= 49) set(bx + dx, base, bz + dz, WC);
-            for (int dx = -7; dx <= 7; dx++)
-                for (int dz = -7; dz <= 7; dz++)
-                    if (dx * dx + dz * dz <= 49) set(bx + dx, base + 1, bz + dz, "minecraft:water[level=0]");
-            set(bx, base + 2, bz, "minecraft:dispenser[facing=down,triggered=false]");
-            for (int dx = -8; dx <= 8; dx++)
-                for (int dz = -8; dz <= 8; dz++) {
-                    int d2 = dx * dx + dz * dz;
-                    if (d2 <= 56) set(bx + dx, base + 3, bz + dz, WC);
-                    else if (d2 <= 64) set(bx + dx, base + 3, bz + dz, "minecraft:jungle_leaves[persistent=true,distance=7]");
-                }
-            set(bx, base + 3, bz, "minecraft:observer[facing=up,powered=false]");
-            if (t > 0) fill(bx, by + 6, bz, bx, base - 1, bz, "minecraft:white_concrete");
-        }
-
-        // =====================================================
-        // 7. 伞盖（顶线程之上 +6）：双屋平滑石英台阶 3×3 中心区
-        //    ★主人存档实测：红石环全部立在双台阶上——只有 double 台阶才有完整上表面
-        //    ★伞盖圆心 = 最后一个线程的发射器上方，中心水柱 2 格连接（冲伞盖落怪回顶层盘）
-        // =====================================================
-        int topModule = firstBase + (TH - 1) * 30;
-        int canopy = topModule + 6;
-        // 中心水柱（从最顶线程水层上方连到伞盖心）
-        set(bx, topModule + 4, bz, "minecraft:water[level=0]");
-        set(bx, topModule + 5, bz, "minecraft:water[level=0]");
-        // 伞盖主体：r17 大圆盘（石英台阶，底半砖）
-        for (int dx = -17; dx <= 17; dx++)
-            for (int dz = -17; dz <= 17; dz++)
-                if (dx * dx + dz * dz <= 289) set(bx + dx, canopy, bz + dz, "minecraft:smooth_quartz_slab[type=bottom]");
-        // 中心区 3×3 换成双台阶（上表面完整，红石可放）
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = -1; dz <= 1; dz++)
-                set(bx + dx, canopy, bz + dz, "minecraft:smooth_quartz_slab[type=double]");
-        // 伞盖心开口：中心 1 格去掉（水柱通道）
-        set(bx, canopy, bz, "minecraft:air");
-        set(bx, canopy + 1, bz, "minecraft:dispenser[facing=down,triggered=false]");
-
-        // =====================================================
-        // 8. 伞盖顶面红石脉冲环：直线段组成（南→东→北→西 四段）
-        //    16 中继器(4刻) + 红石线补段 + 拉杆开关——全在双台阶上
-        // =====================================================
-        int ry = canopy + 1;
-        // 南段：x -13..13（z=+13）
-        for (int x = -13; x <= 13; x++) {
-            if (x % 2 == 0) set(bx + x, ry, bz + 13, "minecraft:repeater[delay=4,facing=east,locked=false,powered=false]");
-            else set(bx + x, ry, bz + 13, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
-        }
-        // 东段：z 13..-13（x=+13）
-        for (int z = 13; z >= -13; z--) {
-            if (z % 2 == 0) set(bx + 13, ry, bz + z, "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]");
-            else set(bx + 13, ry, bz + z, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
-        }
-        // 北段：x 13..-13（z=-13）
-        for (int x = 13; x >= -13; x--) {
-            if (x % 2 == 0) set(bx + x, ry, bz - 13, "minecraft:repeater[delay=4,facing=west,locked=false,powered=false]");
-            else set(bx + x, ry, bz - 13, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
-        }
-        // 西段：z -13..13（x=-13）
-        for (int z = -13; z <= 13; z++) {
-            if (z % 2 == 0) set(bx - 13, ry, bz + z, "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]");
-            else set(bx - 13, ry, bz + z, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
-        }
-        // 环心连线：四边中点向中心发射器的引线（从南边中点进）
-        for (int z = 13; z >= 2; z--) set(bx, ry, bz + z, "minecraft:redstone_wire[east=none,north=none,south=none,west=none,power=0]");
-        // 拉杆（南段东端起点旁）
-        set(bx + 14, ry, bz + 13, "minecraft:lever[face=floor,facing=south,powered=false]");
-
-        // =====================================================
-        // 9. 塔心立柱 + 梯子 + 火把（直通伞盖顶面，出口在红石环内圈安全区）
-        // =====================================================
-        fill(bx + 2, by + 6, bz, bx + 2, canopy - 1, bz, "minecraft:white_concrete");   // 柱偏东2格，避开中心水柱
-        for (int y = by + 6; y <= canopy; y++) {
-            set(bx + 3, y, bz, "minecraft:ladder[facing=east]");
-            set(bx + 1, y, bz, "minecraft:ladder[facing=west]");
-        }
-        for (int y = by + 6; y <= canopy - 1; y += 5) {
-            set(bx + 3, y, bz - 1, "minecraft:torch");
-            set(bx + 1, y, bz + 1, "minecraft:torch");
-        }
-        // 梯子出口平台：伞盖上 x+2..x+4, z-2..z+2 双台阶平台（安全区，怪下不来）
-        for (int dx = 2; dx <= 4; dx++)
-            for (int dz = -2; dz <= 2; dz++)
-                set(bx + dx, canopy, bz + dz, "minecraft:smooth_quartz_slab[type=double]");
-
-        // =====================================================
-        // 10. 入口：主平台北面玻璃开 1×2 门（进去是箱子层）
-        // =====================================================
-        set(bx, by + 4, bz - 10, "minecraft:air");
-        set(bx, by + 5, bz - 10, "minecraft:air");
 
         mc.player.sendMessage(new net.minecraft.text.LiteralText(
-                "\u00a7e[GhostMenu] 刷怪塔v12-四线程：底座水膜井+营火+25箱；" + TH + "线程自触发圆台；"
-                        + "伞盖双台阶红石环（拉杆启动）+中心水柱+梯子直通顶层安全区。"
-                        + (integrated() != null ? "单机模式：发射器已自动装水桶！" : "联机模式：给5个发射器手动放水桶！")), false);
+                "§e[GhostMenu] 刷怪塔：业主存档 1:1 复刻（" + (MT_DATA.length / 5) + " 段，"
+                        + MT_BLOCKS.length + " 种方块状态）。双线程圆台+伞盖红石环+中心水柱。"
+                        + (integrated() != null ? "单机：发射器已自动装水桶。" : "联机：给 2 个发射器手动放水桶。")), false);
     }
-    // ============ 9. 入口：Y6 平台北侧开 1×2 门洞（进箱子区） ============
-        set(bx, by + 3, bz - 10, "minecraft:air");
-        set(bx, by + 4, bz - 10, "minecraft:air");
-
-        mc.player.sendMessage(new net.minecraft.text.LiteralText(
-                "\u00a7e[GhostMenu] 刷怪塔v11-四线程复刻扩建：底层水膜井+营火+25箱；"
-                        + TH + " 个自触发线程模块（盘+水+发射器+观察者）；伞盖+时钟+中心水柱；"
-                        + "塔心梯子直通顶层（火把照明）。给 5 个发射器手动放水桶（中继器上方伞盖心+每层圆台心），拉伞盖拉杆即启动！"), false);
-    }
-
-// =====================================================================
     //  刷铁机 v9 —— 八核水运式（修复版）
     //  v8 三大问题 → 修复：
     //   1. 村民塔在围墙外草地 → 傀儡刷在农场外，永远进不了水道
