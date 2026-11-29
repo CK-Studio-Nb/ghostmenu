@@ -222,7 +222,7 @@ public class StructureBuilder {
                     pos.add(NbtDouble.of(y));
                     pos.add(NbtDouble.of(z + 0.5));
                     n.put("Pos", pos);
-                    Entity ent = EntityType.loadEntityWithPassengers(n, w, (e) -> e); 
+                    Entity ent = EntityType.loadEntityWithPassengers(n, w, (ee) -> ee); 
                     if (ent != null) w.spawnEntity(ent);
                 } catch (Throwable ignored) {}
             });
