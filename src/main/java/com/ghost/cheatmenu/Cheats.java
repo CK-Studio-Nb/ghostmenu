@@ -52,6 +52,7 @@ public class Cheats {
     // ===== 透视/ESP =====
     public static final Toggle XRAY = new Toggle("真透视X-Ray");
     public static final Toggle XRAY_OUTLINE = new Toggle("透视辅助轮廓");
+    public static final Toggle CHUNK_BORDER = new Toggle("区块边框");
     public static final Toggle ESP_PLAYER = new Toggle("透视-玩家");
     public static final Toggle ESP_MOB = new Toggle("透视-怪物");
     public static final Toggle LASER = new Toggle("激光射线(视觉)");
@@ -72,7 +73,7 @@ public class Cheats {
 
     public static final Toggle[] TOGGLES = {
             SPEED, FLY, NO_FALL, NO_CLIP, SPIDER, BUNNY_HOP, AUTO_RESPAWN, FULL_BRIGHT,
-            ESP_PLAYER, ESP_MOB, LASER, LASER_ATTACK, XRAY, XRAY_OUTLINE, KILL_AURA, INFINITE_CHARGE,
+            ESP_PLAYER, ESP_MOB, LASER, LASER_ATTACK, XRAY, XRAY_OUTLINE, CHUNK_BORDER, KILL_AURA, INFINITE_CHARGE,
             UNLOCK_RECIPES,
             SPIN, JITTER, CHAT_SPAM
     };
@@ -92,6 +93,11 @@ public class Cheats {
             new Action("刷 64 个 TNT", () -> giveItem("tnt", 64)),
             new Action("卡墙上升 +5", () -> vclip(5)),
             new Action("卡墙下降 -5", () -> vclip(-5)),
+            new Action("报区块坐标", () -> {
+                MinecraftClient m = MinecraftClient.getInstance();
+                if (m.player != null) m.player.sendMessage(
+                        new net.minecraft.text.LiteralText("§b[区块] " + com.ghost.cheatmenu.helper.ChunkBorder.info()), false);
+            }),
             new Action("发坐标", Cheats::sendCoords),
             new Action("视角归零", Cheats::resetLook),
             new Action("一键全关", Cheats::allOff)
@@ -276,6 +282,14 @@ public class Cheats {
             }
         }
 
+        // 区块边框（独立渲染，不受 ESP 开关影响）
+        if (CHUNK_BORDER.on) {
+            try {
+                com.ghost.cheatmenu.helper.ChunkBorder.render(
+                        ctx.matrixStack(), ctx.consumers(), ctx.camera().getPos());
+            } catch (Throwable ignored) {
+            }
+        }
         if (!ESP_PLAYER.on && !ESP_MOB.on && !LASER.on) return;
 
         MatrixStack ms = ctx.matrixStack();
