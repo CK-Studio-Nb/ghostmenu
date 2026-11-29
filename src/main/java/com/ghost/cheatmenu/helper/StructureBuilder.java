@@ -184,7 +184,7 @@ public class StructureBuilder {
                 for (int dz = -7; dz <= 7; dz++)
                     if (dx * dx + dz * dz <= 49) set(bx + dx, base + 1, bz + dz, "minecraft:water[level=0]");
             // +C 中心朝下发**射器**（内装水桶由玩家补充，装水 NBT 客户端无法写入）
-            set(bx, base + 2, bz, "minecraft:dispenser[facing=down,triggered=false]{Items:[{Slot:4b,id:"minecraft:water_bucket",Count:1b}]}");
+            set(bx, base + 2, bz, "minecraft:dispenser[facing=down,triggered=false]{Items:[{Slot:4b,id:\"minecraft:water_bucket\",Count:1b}]}");
             // +D 白盘 r=8 + 树叶圆边 + 中心朝上观察者
             for (int dx = -8; dx <= 8; dx++)
                 for (int dz = -8; dz <= 8; dz++) {
@@ -206,7 +206,7 @@ public class StructureBuilder {
         for (int dx = -17; dx <= 17; dx++)
             for (int dz = -17; dz <= 17; dz++)
                 if (dx * dx + dz * dz <= 289) set(bx + dx, canopy, bz + dz, SLABQ);
-        set(bx, canopy, bz, "minecraft:dispenser[facing=down,triggered=false]{Items:[{Slot:4b,id:"minecraft:water_bucket",Count:1b}]}");
+        set(bx, canopy, bz, "minecraft:dispenser[facing=down,triggered=false]{Items:[{Slot:4b,id:\"minecraft:water_bucket\",Count:1b}]}");
         // 红石时钟环：伞盖上 r=14 一圈，20 组中继器(4刻)+红石线闭环+拉杆
         //   用参数化圆采样：每 18° 一个节点 = 中继器，节点间补红石线
         for (int a = 0; a < 360; a += 3) {
