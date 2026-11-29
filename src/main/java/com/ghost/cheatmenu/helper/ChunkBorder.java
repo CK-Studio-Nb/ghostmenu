@@ -38,8 +38,8 @@ public class ChunkBorder {
         if (mc.player == null || mc.world == null) return;
         if (ms == null || consumers == null) return;
 
-        int pcx = mc.player.getBlockX() >> 4;
-        int pcz = mc.player.getBlockZ() >> 4;
+        int pcx = mc.player.getBlockPos().getX() >> 4;
+        int pcz = mc.player.getBlockPos().getZ() >> 4;
         int py = (int) Math.floor(mc.player.getY());
 
         double yLo = py - V_DOWN;
@@ -100,7 +100,7 @@ public class ChunkBorder {
     public static String info() {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null) return "无玩家";
-        int x = mc.player.getBlockX(), z = mc.player.getBlockZ();
+        int x = mc.player.getBlockPos().getX(), z = mc.player.getBlockPos().getZ();
         int cx = x >> 4, cz = z >> 4;
         int lx = x & 15, lz = z & 15;
         return String.format("区块 (%d, %d) | 区块内偏移 (%d, %d) | 世界坐标 (%d, %d)",
